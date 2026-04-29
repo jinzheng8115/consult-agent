@@ -3,27 +3,31 @@
 import { useState } from "react";
 
 type FavoriteButtonProps = {
-  initialFavorite?: boolean;
+  defaultFavorite?: boolean;
+  isFavorite?: boolean;
   onToggle?: (isFavorite: boolean) => void;
 };
 
 export function FavoriteButton({
-  initialFavorite = false,
+  defaultFavorite = false,
+  isFavorite,
   onToggle,
 }: FavoriteButtonProps) {
-  const [isFavorite, setIsFavorite] = useState(initialFavorite);
+  const [uncontrolledFavorite, setUncontrolledFavorite] = useState(defaultFavorite);
+  const favoriteValue = isFavorite ?? uncontrolledFavorite;
+  const isControlled = typeof isFavorite === "boolean";
 
   function handleClick() {
-    setIsFavorite((currentValue) => {
-      const nextValue = !currentValue;
-      onToggle?.(nextValue);
-      return nextValue;
-    });
+    const nextValue = !favoriteValue;
+    if (!isControlled) {
+      setUncontrolledFavorite(nextValue);
+    }
+    onToggle?.(nextValue);
   }
 
   return (
-    <button aria-pressed={isFavorite} onClick={handleClick} type="button">
-      {isFavorite ? "Favorited" : "Add to favorites"}
+    <button aria-pressed={favoriteValue} onClick={handleClick} type="button">
+      {favoriteValue ? "Favorited" : "Add to favorites"}
     </button>
   );
 }

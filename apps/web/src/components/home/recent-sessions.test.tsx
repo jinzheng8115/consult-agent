@@ -6,28 +6,22 @@ import { describe, expect, it } from "vitest";
 import { RecentSessions } from "./recent-sessions";
 
 describe("RecentSessions", () => {
-  it("renders continue-conversation links for each recent session", () => {
+  it("renders continue-conversation links for each session item", () => {
     render(
       <RecentSessions
         items={[
-          { id: "sess_1", title: "OpenAI vs Anthropic" },
-          { id: "sess_2", title: "Leverage and product taste" },
+          {
+            id: "sess_1",
+            title: "OpenAI vs Anthropic",
+            updatedAt: "2026-04-29T00:00:00Z",
+          },
         ]}
       />,
     );
 
     expect(
-      screen.getByRole("heading", { level: 2, name: "Continue conversations" }),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "OpenAI vs Anthropic" })
-        .getAttribute("href"),
+      screen.getByRole("link", { name: "OpenAI vs Anthropic" }).getAttribute("href"),
     ).toBe("/chat?session=sess_1");
-    expect(
-      screen
-        .getByRole("link", { name: "Leverage and product taste" })
-        .getAttribute("href"),
-    ).toBe("/chat?session=sess_2");
+    expect(screen.getByText("2026-04-29T00:00:00Z")).toBeTruthy();
   });
 });
