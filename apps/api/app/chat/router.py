@@ -3,6 +3,9 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.llm.schemas import LlmUsage
+from app.llm.service import generate_advisor_answer
+
 from .classifier import ChatClassification, classify_question
 from .retrieval import RetrievalPayload, retrieve_context
 
@@ -20,6 +23,12 @@ class ChatResponse(BaseModel):
     usedRetrieval: bool
     answer: str
     retrieval: RetrievalPayload | None
+    model: str
+    usage: LlmUsage
+
+
+def _slug_to_persona_name(slug: str) -> str:
+    return " ".join(part.capitalize() for part in slug.split("-"))
 
 
 @router.post("", response_model=ChatResponse)
@@ -29,9 +38,19 @@ def create_chat_response(request: ChatRequest) -> ChatResponse:
     if classification in {"fact", "mixed"}:
         retrieval = retrieve_context(request.question)
 
+    persona_slug = request.personaSlugs[0]
+    llm_result = generate_advisor_answer(
+        persona_name=_slug_to_persona_name(persona_slug),
+        persona_summary="Advisor profile loaded from skill runtime.",
+        question=request.question,
+        retrieval_summary=retrieval.summary if retrieval else None,
+    )
+
     return ChatResponse(
         classification=classification,
         usedRetrieval=retrieval is not None,
-        answer="This is a placeholder chat response.",
+        answer=llm_result.answer,
         retrieval=retrieval,
+        model=llm_result.model,
+        usage=llm_result.usage,
     )

@@ -16,11 +16,15 @@ def test_chat_route_returns_framework_payload():
         },
     )
     assert response.status_code == 200
-    assert response.json() == {
-        "classification": "framework",
-        "usedRetrieval": False,
-        "answer": "This is a placeholder chat response.",
-        "retrieval": None,
+    assert response.json()["classification"] == "framework"
+    assert response.json()["usedRetrieval"] is False
+    assert isinstance(response.json()["answer"], str)
+    assert response.json()["retrieval"] is None
+    assert response.json()["model"] == "stub-advisor-v1"
+    assert response.json()["usage"] == {
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
     }
 
 
@@ -34,14 +38,18 @@ def test_chat_route_returns_retrieval_payload_for_fact_question():
         },
     )
     assert response.status_code == 200
-    assert response.json() == {
-        "classification": "fact",
-        "usedRetrieval": True,
-        "answer": "This is a placeholder chat response.",
-        "retrieval": {
-            "summary": "Retrieved context for: OpenAI 的 CEO 是谁？",
-            "sources": [],
-        },
+    assert response.json()["classification"] == "fact"
+    assert response.json()["usedRetrieval"] is True
+    assert isinstance(response.json()["answer"], str)
+    assert response.json()["retrieval"] == {
+        "summary": "Retrieved context for: OpenAI 的 CEO 是谁？",
+        "sources": [],
+    }
+    assert response.json()["model"] == "stub-advisor-v1"
+    assert response.json()["usage"] == {
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
     }
 
 
@@ -55,14 +63,18 @@ def test_chat_route_returns_retrieval_payload_for_mixed_question():
         },
     )
     assert response.status_code == 200
-    assert response.json() == {
-        "classification": "mixed",
-        "usedRetrieval": True,
-        "answer": "This is a placeholder chat response.",
-        "retrieval": {
-            "summary": "Retrieved context for: OpenAI 和 Anthropic 现在谁方向更对？",
-            "sources": [],
-        },
+    assert response.json()["classification"] == "mixed"
+    assert response.json()["usedRetrieval"] is True
+    assert isinstance(response.json()["answer"], str)
+    assert response.json()["retrieval"] == {
+        "summary": "Retrieved context for: OpenAI 和 Anthropic 现在谁方向更对？",
+        "sources": [],
+    }
+    assert response.json()["model"] == "stub-advisor-v1"
+    assert response.json()["usage"] == {
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
     }
 
 
