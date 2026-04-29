@@ -320,6 +320,22 @@ flowchart TB
   Q --> PG
 ```
 
+### 7.1.1 LLM Runtime 不是隐含能力，而是独立模块
+
+H5 里一旦进入“调用顾问 skill”或“多顾问同题回答”，就一定会发生 LLM 调用。
+
+这件事不能只理解成“把 `SKILL.md` 当成一段 prompt 发给模型”，因为真实运行时还要处理：
+
+- 不同 skill 的上下文拼装
+- 会话历史裁剪
+- 实时检索结果注入
+- 多顾问并发调用
+- 结构化输出解析
+- 超时、重试、降级
+- token 与成本统计
+
+因此，方案里必须把 `LLM Runtime` 视为显式模块，而不是 Chat Service 内部一个模糊步骤。
+
 ### 7.2 服务职责
 
 #### 1. API Gateway / BFF
@@ -339,6 +355,47 @@ flowchart TB
 - 调用检索
 - 组织提示词
 - 生成最终回答
+
+说明：
+
+- Chat Service 负责业务编排
+- 真正的模型供应商调用由 `LLM Runtime` 负责
+- Chat Service 不应直接耦合某个厂商 SDK
+
+#### 2.1 LLM Runtime
+
+负责：
+
+- 暴露统一的模型调用接口，例如：
+  - `generate()`
+  - `compare()`
+  - `stream()`
+- 接收并编排以下上下文：
+  - 顾问画像
+  - 用户问题
+  - 会话历史
+  - 检索摘要
+  - 输出格式约束
+- 将 `SKILL.md` 或结构化 persona profile 编译成模型可消费的上下文
+- 按场景选择模型档位：
+  - 轻量模型：分类、标题、标签
+  - 主模型：单顾问回答、多顾问回答
+  - 结构化输出模型调用：JSON schema、工具结果归一化
+- 记录运行元数据：
+  - provider
+  - model
+  - prompt tokens
+  - completion tokens
+  - latency
+  - finish reason
+  - estimated cost
+
+建议其内部再拆成 4 个子职责：
+
+- `ModelGateway`
+- `PromptCompiler`
+- `ResponseNormalizer`
+- `UsageLogger`
 
 #### 3. Persona Service
 
@@ -533,6 +590,50 @@ sequenceDiagram
   L-->>C: 顾问式回答
   C-->>H: 返回消息
 ```
+
+### 9.1.1 Skill 调用如何落到 LLM
+
+在 H5 版本里，“调用一个顾问 skill”本质上是一条受控的模型调用链：
+
+1. 前端提交问题、目标顾问、会话上下文
+2. Chat Service 读取该顾问的结构化画像或编译后的 skill prompt
+3. 问题分类器判断是否需要最新事实
+4. 如果需要，Retrieval Layer 返回摘要与来源
+5. `PromptCompiler` 组装最终上下文：
+   - system：顾问身份、边界、回答原则
+   - runtime：输出格式、引用规则、不要强答
+   - user：当前问题
+   - memory：最近几轮会话
+   - retrieval：最新事实摘要
+6. `LLM Runtime` 调用模型供应商
+7. `ResponseNormalizer` 解析输出，得到：
+   - answer
+   - classification
+   - retrieval_used
+   - references
+   - usage
+8. Chat Service 持久化消息与调用元数据，再返回前端
+
+也就是说，skill 产品化依赖 3 个层次共同成立：
+
+- 顾问资产
+- prompt 编译规则
+- LLM 调用运行时
+
+如果缺少第 3 层，就只停留在“静态 prompt 设想”，还不能算真正的可运行方案。
+
+### 9.1.2 多顾问同题的 LLM 调度方式
+
+多顾问同题回答不建议把多个角色塞进一次调用里。
+
+推荐方式：
+
+- 为每个顾问独立生成上下文
+- 由 `LLM Runtime` 并发发起 2-4 次独立调用
+- 在应用层聚合结果
+- 单个顾问超时或失败时做局部降级，不让整页失败
+
+这样更符合“顾问彼此独立”的产品预期，也更利于后续成本控制与问题排查。
 
 ### 9.2 为什么必须做“问题分类”
 
