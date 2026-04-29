@@ -109,11 +109,15 @@ pnpm --filter web test
 pnpm --filter web exec playwright test
 ```
 
+说明：
+
+- 现在 Playwright 会自动拉起本地前端服务，不需要手动先启动 `localhost:3000`
+
 ## 推荐验收顺序
 
 1. 打开首页，输入一个问题
-2. 点击 `Ask one advisor`，确认问题被带入 `/chat`
-3. 返回首页，再点击 `Compare advisors`，确认问题被带入 `/compare`
-4. 在 compare 页确认多个顾问回答已渲染
-5. 点击任一 `Continue with ...`，确认跳到对应 `/chat?persona=...&q=...`
-6. 打开 `/personas/steve-jobs`，确认详情页与开始对话入口可用
+2. 点击 `和一位顾问聊聊`，确认问题被带入 `/chat`
+3. 返回首页，再点击 `让几位顾问一起看看`，确认问题被带入 `/compare`
+4. 在会诊页确认多个顾问回答已渲染
+5. 点击任一 `继续和 ... 深聊`，确认跳到对应 `/chat?persona=...&q=...`
+6. 打开 `/personas/steve-jobs`，确认详情页与 `现在就和 TA 聊` 入口可用
