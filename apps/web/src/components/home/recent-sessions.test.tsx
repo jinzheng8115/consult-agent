@@ -12,7 +12,7 @@ describe("RecentSessions", () => {
         items={[
           {
             id: "sess_1",
-            title: "OpenAI vs Anthropic",
+            title: "OpenAI 和 Anthropic 应该怎么选",
             updatedAt: "2026-04-29T00:00:00Z",
           },
         ]}
@@ -20,7 +20,9 @@ describe("RecentSessions", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: "OpenAI vs Anthropic" }).getAttribute("href"),
+      screen
+        .getByRole("link", { name: "OpenAI 和 Anthropic 应该怎么选" })
+        .getAttribute("href"),
     ).toBe("/chat?session=sess_1");
     expect(screen.getByText("2026-04-29T00:00:00Z")).toBeTruthy();
   });

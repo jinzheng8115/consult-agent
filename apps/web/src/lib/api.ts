@@ -45,24 +45,24 @@ export const FALLBACK_PERSONAS: PersonaSummary[] = [
   {
     name: "Steve Jobs",
     slug: "steve-jobs",
-    summary: "Use Jobs' lens to sharpen product taste and strategic focus.",
+    summary: "更适合陪你打磨产品判断、品味取舍与关键战略选择。",
   },
   {
     name: "Naval Ravikant",
     slug: "naval",
-    summary: "Leverage-first thinking for wealth, clarity, and long-term decisions.",
+    summary: "更适合陪你想清长期选择、杠杆路径与人生/事业判断。",
   },
   {
     name: "Paul Graham",
     slug: "paul-graham",
-    summary: "Startup pattern recognition and builder-first advice.",
+    summary: "更适合陪你拆创业问题、识别模式并回到真实建设现场。",
   },
 ];
 
 export const FALLBACK_SESSIONS: SessionSummary[] = [
   {
     id: "sess_1",
-    title: "OpenAI vs Anthropic",
+    title: "OpenAI 和 Anthropic 应该怎么选",
     updatedAt: "2026-04-29T00:00:00Z",
   },
 ];
@@ -132,7 +132,7 @@ export async function requestAdvisorAnswer(payload: ChatPayload): Promise<ChatRe
   return {
     classification: "framework",
     usedRetrieval: false,
-    answer: `Fallback response for ${payload.personaSlugs.join(", ")}: ${payload.question}`,
+    answer: `这是 ${payload.personaSlugs.join(" / ")} 视角下的本地回退回复：${payload.question}`,
     retrieval: null,
     model: "fallback-web-client",
     usage: {
