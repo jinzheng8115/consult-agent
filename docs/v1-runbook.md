@@ -1,5 +1,25 @@
 # V1 Runbook
 
+## 一键启动
+
+```bash
+pnpm run run:v1
+```
+
+默认行为：
+
+- API：`http://127.0.0.1:8000`
+- Web：`http://127.0.0.1:3000`
+
+可选环境变量：
+
+```bash
+API_HOST=127.0.0.1
+API_PORT=8000
+WEB_HOST=127.0.0.1
+WEB_PORT=3000
+```
+
 ## 启动前端
 
 ```bash

@@ -5,6 +5,7 @@
   "scripts": {
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
+    "run:v1": "bash ./scripts/run-v1.sh",
     "dev:web": "pnpm --filter web dev",
     "build:web": "pnpm --filter web build"
   }

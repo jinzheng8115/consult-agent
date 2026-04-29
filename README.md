@@ -228,6 +228,12 @@ npx skills add alchaincyf/nuwa-skill
 
 ### 本地启动
 
+一键启动前后端：
+
+```bash
+pnpm run run:v1
+```
+
 前端：
 
 ```bash
