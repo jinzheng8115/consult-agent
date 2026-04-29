@@ -18,7 +18,8 @@ export function ChatExperience({
   initialQuestion = "",
   title,
 }: ChatExperienceProps) {
-  const [question, setQuestion] = useState(initialQuestion);
+  const [question, setQuestion] = useState("");
+  const [submittedQuestion, setSubmittedQuestion] = useState(initialQuestion.trim());
   const [response, setResponse] = useState<ChatResponse | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -35,29 +36,58 @@ export function ChatExperience({
         question: nextQuestion,
         personaSlugs: [initialPersonaSlug],
       });
+      setSubmittedQuestion(nextQuestion);
       setResponse(result);
+      setQuestion("");
     });
   }
 
   return (
-    <section aria-label="Advisor answer workspace">
-      <h2>{title}</h2>
-      <form aria-label="Ask advisor form" onSubmit={handleSubmit}>
+    <section className="chat-page" aria-label="顾问对话空间">
+      <header className="chat-header">
+        <p className="eyebrow">正在陪你思考</p>
+        <h2>{title}</h2>
+      </header>
+
+      <div className="message-stack">
+        {submittedQuestion ? (
+          <article className="message-bubble user">
+            <span>你</span>
+            <p>{submittedQuestion}</p>
+          </article>
+        ) : null}
+
+        {response ? (
+          <article className="message-bubble advisor" data-chat-answer="true">
+            <span>顾问</span>
+            <p>{response.answer}</p>
+            <small>{response.model}</small>
+          </article>
+        ) : (
+          <article className="message-bubble advisor placeholder">
+            <span>顾问</span>
+            <p>你可以先说说眼下最卡住的地方，我会陪你一起拆开看。</p>
+          </article>
+        )}
+      </div>
+
+      <div className="follow-up-hints">
+        <button type="button">我应该先做哪一步？</button>
+        <button type="button">你能帮我理清轻重缓急吗？</button>
+      </div>
+
+      <form aria-label="继续对话表单" onSubmit={handleSubmit}>
         <input
-          aria-label="Continue the conversation..."
+          aria-label="继续说说你的情况"
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Continue the conversation..."
+          placeholder="继续说说你的情况"
           type="text"
           value={question}
         />
-        <button type="submit">{isPending ? "Thinking..." : "Ask advisor"}</button>
+        <button type="submit">
+          {isPending ? "顾问正在整理思路…" : "发送"}
+        </button>
       </form>
-      {response ? (
-        <article data-chat-answer="true">
-          <p>{response.answer}</p>
-          <small>{response.model}</small>
-        </article>
-      ) : null}
     </section>
   );
 }

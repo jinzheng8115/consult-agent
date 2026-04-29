@@ -33,7 +33,7 @@ export default async function ChatPage({
           <ChatExperience
             initialPersonaSlug={personaSlug}
             initialQuestion={initialQuestion}
-            title="Ask one advisor"
+            title="继续把你的情况告诉我"
           />
           <CompareShell
             items={compareResponses}
