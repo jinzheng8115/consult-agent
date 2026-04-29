@@ -2,9 +2,13 @@
   "name": "web",
   "private": true,
   "dependencies": {
-    "@nuwa/shared": "workspace:*"
+    "@nuwa/shared": "workspace:*",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
   },
   "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
     "vitest": "^2.1.0"
   },
   "scripts": {

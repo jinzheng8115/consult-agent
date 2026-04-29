@@ -1,8 +1,8 @@
-import { renderHomeShell } from "../components/home/home-shell";
-import { renderPersonaCard } from "../components/persona/persona-card";
+import React from "react";
 
-export default function HomePage(): string {
-  const featuredPersonasMarkup = [
+import { HomeShell } from "../components/home/home-shell";
+
+const featuredPersonas = [
     {
       href: "/personas/steve-jobs",
       name: "Steve Jobs",
@@ -18,16 +18,17 @@ export default function HomePage(): string {
       name: "Paul Graham",
       summary: "Startup pattern recognition and honest advice for builders.",
     },
-  ]
-    .map((persona) => renderPersonaCard(persona))
-    .join("\n");
+  ];
 
-  return renderHomeShell({
-    ctas: [
-      { href: "/chat", label: "Ask one advisor" },
-      { href: "/compare", label: "Compare advisors" },
-    ],
-    featuredPersonasMarkup,
-    title: "Advisor Chat",
-  });
+export default function HomePage() {
+  return (
+    <HomeShell
+      ctas={[
+        { href: "/chat", label: "Ask one advisor" },
+        { href: "/compare", label: "Compare advisors" },
+      ]}
+      featuredPersonas={featuredPersonas}
+      title="Advisor Chat"
+    />
+  );
 }
