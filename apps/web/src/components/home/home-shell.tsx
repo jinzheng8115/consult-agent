@@ -21,22 +21,29 @@ export function HomeShell({
   title,
 }: HomeShellProps) {
   return (
-    <main data-home-shell="true">
-      <section aria-label="hero">
+    <main className="page-shell" data-home-shell="true">
+      <section className="hero-card" aria-label="欢迎页主区域">
+        <p className="eyebrow">女娲顾问</p>
         <h1>{title}</h1>
-        <form aria-label="Ask a question form">
+        <p className="hero-copy">
+          和一位顾问深聊，或者让几位顾问从不同角度陪你一起想。
+        </p>
+        <form aria-label="开始提问表单">
           <HomePromptActions defaultPersonaSlug={defaultPersonaSlug} />
         </form>
       </section>
       <section aria-labelledby="featured-personas-title">
-        <h2 id="featured-personas-title">Featured personas</h2>
-        <div data-featured-personas="true">
+        <div className="section-heading">
+          <h2 id="featured-personas-title">今天适合和谁聊聊</h2>
+          <p>从不同风格的顾问里，找到最适合你现在问题的那个视角。</p>
+        </div>
+        <div className="persona-grid">
           {featuredPersonas.map((persona) => (
             <PersonaCard key={persona.href} {...persona} />
           ))}
         </div>
       </section>
-      {recentSessions && recentSessions.length > 0 ? (
+      {recentSessions?.length ? (
         <RecentSessions items={recentSessions} />
       ) : null}
     </main>

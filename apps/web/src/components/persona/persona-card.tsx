@@ -13,7 +13,8 @@ export function PersonaCard({
 }: PersonaCardProps) {
   return (
     <article data-persona-card="true">
-      <a href={href} aria-label={`${name} persona`}>
+      <a href={href} aria-label={`打开顾问 ${name}`}>
+        <p className="persona-kicker">顾问</p>
         <h3>{name}</h3>
         <p>{summary}</p>
       </a>

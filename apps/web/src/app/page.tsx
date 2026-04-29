@@ -17,7 +17,7 @@ export default async function HomePage() {
       defaultPersonaSlug={personas[0]?.slug ?? "steve-jobs"}
       featuredPersonas={featuredPersonas}
       recentSessions={sessions}
-      title="Advisor Chat"
+      title="先把你现在最想解决的事说出来"
     />
   );
 }

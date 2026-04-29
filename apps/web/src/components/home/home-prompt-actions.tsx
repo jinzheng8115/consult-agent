@@ -26,17 +26,21 @@ export function HomePromptActions({
 
   return (
     <>
+      <label className="sr-only" htmlFor="home-question">
+        想聊什么
+      </label>
       <input
-        aria-label="Ask a question..."
+        id="home-question"
+        name="q"
         onChange={(event) => setQuestion(event.target.value)}
-        placeholder="Ask a question..."
+        placeholder="例如：我现在该不该换工作？"
         type="text"
         value={question}
       />
-      <nav aria-label="Primary actions">
-        <a href={buildHref("chat")}>Ask one advisor</a>
-        <a href={buildHref("compare")}>Compare advisors</a>
-      </nav>
+      <div className="hero-actions">
+        <a href={buildHref("chat")}>和一位顾问聊聊</a>
+        <a href={buildHref("compare")}>让几位顾问一起看看</a>
+      </div>
     </>
   );
 }
