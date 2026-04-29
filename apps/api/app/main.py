@@ -1,11 +1,13 @@
 from fastapi import FastAPI
 
+from app.chat.router import router as chat_router
 from app.personas.router import router as persona_router
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Nuwa API")
     app.include_router(persona_router)
+    app.include_router(chat_router)
     return app
 
 
