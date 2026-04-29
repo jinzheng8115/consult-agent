@@ -71,6 +71,10 @@ function getApiBaseUrl() {
   return process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 }
 
+function isBrowserRuntime() {
+  return typeof window !== "undefined";
+}
+
 async function safeFetchJson<T>(path: string): Promise<T | null> {
   try {
     const response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -125,8 +129,19 @@ export async function requestAdvisorAnswer(payload: ChatPayload): Promise<ChatRe
     if (response.ok) {
       return (await response.json()) as ChatResponse;
     }
-  } catch {
-    // Fall through to the local fallback.
+
+    const responseBody = await response.text().catch(() => "");
+    if (isBrowserRuntime()) {
+      throw new Error(
+        `API chat request failed with status ${response.status}${responseBody ? `: ${responseBody}` : ""}`,
+      );
+    }
+  } catch (error) {
+    if (isBrowserRuntime()) {
+      throw error instanceof Error
+        ? error
+        : new Error("API chat request failed before reaching the backend.");
+    }
   }
 
   return {

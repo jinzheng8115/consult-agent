@@ -99,3 +99,18 @@ def test_chat_route_rejects_empty_persona_slugs():
         },
     )
     assert response.status_code == 422
+
+
+def test_chat_route_allows_browser_cors_preflight():
+    response = client.options(
+        "/api/chat",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "POST" in response.headers["access-control-allow-methods"]

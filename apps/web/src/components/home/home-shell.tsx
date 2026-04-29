@@ -22,7 +22,7 @@ export function HomeShell({
 }: HomeShellProps) {
   return (
     <main className="page-shell" data-home-shell="true">
-      <section className="hero-card" aria-label="欢迎页主区域">
+      <section className="hero-card home-hero" aria-label="欢迎页主区域">
         <p className="eyebrow">女娲顾问</p>
         <h1>{title}</h1>
         <p className="hero-copy">
@@ -32,7 +32,7 @@ export function HomeShell({
           <HomePromptActions defaultPersonaSlug={defaultPersonaSlug} />
         </form>
       </section>
-      <section aria-labelledby="featured-personas-title">
+      <section className="home-discovery" aria-labelledby="featured-personas-title">
         <div className="section-heading">
           <h2 id="featured-personas-title">今天适合和谁聊聊</h2>
           <p>从不同风格的顾问里，找到最适合你现在问题的那个视角。</p>
