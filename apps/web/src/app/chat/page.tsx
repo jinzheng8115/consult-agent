@@ -38,6 +38,7 @@ export default async function ChatPage({
           <CompareShell
             items={compareResponses}
             listLabel="Advisor comparison responses"
+            question={initialQuestion}
             title="Same question, different minds"
           />
         </>

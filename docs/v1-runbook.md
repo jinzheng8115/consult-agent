@@ -95,4 +95,5 @@ pnpm --filter web exec playwright test
 2. 点击 `Ask one advisor`，确认问题被带入 `/chat`
 3. 返回首页，再点击 `Compare advisors`，确认问题被带入 `/compare`
 4. 在 compare 页确认多个顾问回答已渲染
-5. 打开 `/personas/steve-jobs`，确认详情页与开始对话入口可用
+5. 点击任一 `Continue with ...`，确认跳到对应 `/chat?persona=...&q=...`
+6. 打开 `/personas/steve-jobs`，确认详情页与开始对话入口可用

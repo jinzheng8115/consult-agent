@@ -49,6 +49,7 @@ export function CompareExperience({
       <CompareShell
         items={items}
         listLabel="Advisor comparison responses"
+        question={question}
         title="Same question, different minds"
       />
     </main>

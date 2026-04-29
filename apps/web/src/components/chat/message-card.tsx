@@ -9,10 +9,14 @@ export type CompareMessageItem = {
 
 export type MessageCardProps = {
   item: CompareMessageItem;
+  question?: string;
 };
 
-export function MessageCard({ item }: MessageCardProps) {
+export function MessageCard({ item, question }: MessageCardProps) {
   const titleId = `${item.id}-title`;
+  const continueHref = question
+    ? `/chat?persona=${item.personaSlug}&q=${encodeURIComponent(question)}`
+    : `/chat?persona=${item.personaSlug}`;
 
   return (
     <article
@@ -22,6 +26,7 @@ export function MessageCard({ item }: MessageCardProps) {
     >
       <h3 id={titleId}>{item.displayName}</h3>
       <p>{item.message}</p>
+      <a href={continueHref}>Continue with {item.displayName}</a>
     </article>
   );
 }

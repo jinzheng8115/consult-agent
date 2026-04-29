@@ -19,5 +19,12 @@ describe("ComparePage", () => {
     expect(screen.getByDisplayValue("How should I compare viewpoints?")).toBeTruthy();
     const list = screen.getByRole("list", { name: "Advisor comparison responses" });
     expect(within(list).getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen
+        .getByRole("link", { name: "Continue with Steve Jobs" })
+        .getAttribute("href"),
+    ).toContain(
+      "/chat?persona=steve-jobs&q=How%20should%20I%20compare%20viewpoints%3F",
+    );
   });
 });

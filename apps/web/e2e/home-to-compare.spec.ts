@@ -8,4 +8,11 @@ test("home question flows into compare page", async ({ page }) => {
   await expect(page.getByPlaceholder("Question for multiple advisors")).toHaveValue(
     "How should I compare viewpoints?",
   );
+  await page.getByRole("link", { name: /Continue with/i }).first().click();
+  await expect(page).toHaveURL(/\/chat\?persona=.*&q=/);
+  await expect(
+    page
+      .getByRole("form", { name: "Ask advisor form" })
+      .getByPlaceholder("Continue the conversation..."),
+  ).toHaveValue("How should I compare viewpoints?");
 });

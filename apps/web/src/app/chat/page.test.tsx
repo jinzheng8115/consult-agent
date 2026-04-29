@@ -56,6 +56,13 @@ describe("ChatPage", () => {
     expect(
       container.querySelector('[data-message-id^="cmp-steve-jobs-"]'),
     ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Continue with Steve Jobs" })
+        .getAttribute("href"),
+    ).toContain(
+      "/chat?persona=steve-jobs&q=How%20should%20I%20sharpen%20a%20product%20strategy%3F",
+    );
     expect(container.querySelector('[data-mode="single_persona"]')).toBeTruthy();
   });
 });

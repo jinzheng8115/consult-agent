@@ -218,6 +218,7 @@ npx skills add alchaincyf/nuwa-skill
 - 多顾问同题页：`/compare`
 - 首页输入问题后可直接带 query 跳到单聊或对比页
 - compare 页可保留问题上下文，便于继续比较不同顾问
+- compare 结果支持一键进入对应顾问单聊，并保留当前问题
 - `/api/chat` 已接入 LLM Runtime
 - LLM provider 当前支持：
   - `stub`
