@@ -10,6 +10,8 @@ describe("PersonaDetailPage", () => {
     render(await PersonaDetailPage({ params: Promise.resolve({ slug: "steve-jobs" }) }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Steve Jobs" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Start conversation" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "现在就和 TA 聊" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "加入多顾问一起看看" })).toBeTruthy();
+    expect(screen.getByText("适合这样开场")).toBeTruthy();
   });
 });
