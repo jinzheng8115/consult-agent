@@ -1,10 +1,6 @@
 import React from "react";
 
 import { ChatExperience } from "../../components/chat/chat-experience";
-import { ChatShell } from "../../components/chat/chat-shell";
-import { CompareShell } from "../../components/chat/compare-shell";
-import { type CompareMessageItem } from "../../components/chat/message-card";
-import { compareAdvisorAnswers } from "../../lib/api";
 
 type ChatPageProps = {
   searchParams?: Promise<{
@@ -18,32 +14,15 @@ export default async function ChatPage({
 }: ChatPageProps) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const personaSlug = resolvedSearchParams.persona ?? "steve-jobs";
-  const initialQuestion =
-    resolvedSearchParams.q ?? "How should I sharpen a product strategy?";
-  const compareResponses: CompareMessageItem[] = await compareAdvisorAnswers(
-    initialQuestion,
-    [personaSlug, "naval"],
-  );
+  const initialQuestion = resolvedSearchParams.q ?? "我现在最该先梳理什么？";
+
   return (
-    <ChatShell
-      compareCtaLabel="Compare advisors"
-      compareHref="/compare"
-      compareSection={
-        <>
-          <ChatExperience
-            initialPersonaSlug={personaSlug}
-            initialQuestion={initialQuestion}
-            title="继续把你的情况告诉我"
-          />
-          <CompareShell
-            items={compareResponses}
-            listLabel="Advisor comparison responses"
-            question={initialQuestion}
-            title="Same question, different minds"
-          />
-        </>
-      }
-      inputPlaceholder="Continue the conversation..."
-    />
+    <main>
+      <ChatExperience
+        initialPersonaSlug={personaSlug}
+        initialQuestion={initialQuestion}
+        title="继续把你的情况告诉我"
+      />
+    </main>
   );
 }
