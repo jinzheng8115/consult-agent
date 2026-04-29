@@ -16,7 +16,9 @@
   --page-max: 1120px;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -34,11 +36,14 @@ body {
 }
 
 a {
-  color: inherit;
-  text-decoration: none;
+  color: var(--accent-strong);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.16em;
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }
