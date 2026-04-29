@@ -9,12 +9,20 @@ client = TestClient(app)
 def test_list_personas_returns_ok():
     response = client.get("/api/personas")
     assert response.status_code == 200
-    assert response.json() == {
-        "items": [
-            {
-                "name": "Steve Jobs",
-                "slug": "steve-jobs",
-                "summary": "Product advisor",
-            }
-        ]
-    }
+    payload = response.json()
+    assert len(payload["items"]) >= 10
+    assert payload["items"][0]["slug"]
+    assert any(item["slug"] == "steve-jobs" for item in payload["items"])
+
+
+def test_get_persona_detail_returns_skill_metadata():
+    response = client.get("/api/personas/steve-jobs")
+    assert response.status_code == 200
+    assert response.json()["slug"] == "steve-jobs"
+    assert response.json()["name"] == "Steve Jobs"
+    assert "source_path" in response.json()
+
+
+def test_get_persona_detail_returns_404_for_missing_slug():
+    response = client.get("/api/personas/does-not-exist")
+    assert response.status_code == 404

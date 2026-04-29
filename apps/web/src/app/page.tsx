@@ -1,26 +1,17 @@
 import React from "react";
 
 import { HomeShell } from "../components/home/home-shell";
+import { listPersonas, listSessions } from "../lib/api";
 
-const featuredPersonas = [
-    {
-      href: "/personas/steve-jobs",
-      name: "Steve Jobs",
-      summary: "Sharp product judgment and narrative clarity for big bets.",
-    },
-    {
-      href: "/personas/naval-ravikant",
-      name: "Naval Ravikant",
-      summary: "Leverage-first thinking for wealth, learning, and decision quality.",
-    },
-    {
-      href: "/personas/paul-graham",
-      name: "Paul Graham",
-      summary: "Startup pattern recognition and honest advice for builders.",
-    },
-  ];
+export default async function HomePage() {
+  const personas = await listPersonas();
+  const sessions = await listSessions();
+  const featuredPersonas = personas.slice(0, 6).map((persona) => ({
+    href: `/personas/${persona.slug}`,
+    name: persona.name,
+    summary: persona.summary,
+  }));
 
-export default function HomePage() {
   return (
     <HomeShell
       ctas={[
@@ -28,6 +19,7 @@ export default function HomePage() {
         { href: "/compare", label: "Compare advisors" },
       ]}
       featuredPersonas={featuredPersonas}
+      recentSessions={sessions}
       title="Advisor Chat"
     />
   );

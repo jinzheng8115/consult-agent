@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.llm.schemas import LlmUsage
 from app.llm.service import generate_advisor_answer
+from app.personas.service import get_persona
 
 from .classifier import ChatClassification, classify_question
 from .retrieval import RetrievalPayload, retrieve_context
@@ -39,9 +40,12 @@ def create_chat_response(request: ChatRequest) -> ChatResponse:
         retrieval = retrieve_context(request.question)
 
     persona_slug = request.personaSlugs[0]
+    persona = get_persona(persona_slug)
     llm_result = generate_advisor_answer(
-        persona_name=_slug_to_persona_name(persona_slug),
-        persona_summary="Advisor profile loaded from skill runtime.",
+        persona_name=persona.name if persona else _slug_to_persona_name(persona_slug),
+        persona_summary=(
+            persona.summary if persona else "Advisor profile loaded from skill runtime."
+        ),
         question=request.question,
         retrieval_summary=retrieval.summary if retrieval else None,
     )

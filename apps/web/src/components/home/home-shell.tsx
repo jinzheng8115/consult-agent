@@ -1,6 +1,10 @@
 import React from "react";
 
 import { PersonaCard, type PersonaCardProps } from "../persona/persona-card";
+import {
+  RecentSessions,
+  type RecentSession,
+} from "./recent-sessions";
 
 type HomeShellProps = {
   ctas: {
@@ -8,12 +12,14 @@ type HomeShellProps = {
     label: string;
   }[];
   featuredPersonas: PersonaCardProps[];
+  recentSessions?: RecentSession[];
   title: string;
 };
 
 export function HomeShell({
   ctas,
   featuredPersonas,
+  recentSessions,
   title,
 }: HomeShellProps) {
   return (
@@ -43,6 +49,9 @@ export function HomeShell({
           ))}
         </div>
       </section>
+      {recentSessions && recentSessions.length > 0 ? (
+        <RecentSessions items={recentSessions} />
+      ) : null}
     </main>
   );
 }

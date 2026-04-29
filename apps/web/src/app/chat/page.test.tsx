@@ -6,15 +6,16 @@ import { describe, expect, it } from "vitest";
 import ChatPage from "./page";
 
 describe("ChatPage", () => {
-  it("renders the chat shell with contract-shaped compare data", () => {
-    const { container } = render(<ChatPage />);
+  it("renders the chat shell with contract-shaped compare data", async () => {
+    const { container } = render(await ChatPage());
 
     expect(
-      screen.getByPlaceholderText("Continue the conversation..."),
-    ).toBeTruthy();
+      screen.getAllByPlaceholderText("Continue the conversation..."),
+    ).toHaveLength(2);
     expect(
       screen.getByRole("link", { name: "Compare advisors" }).getAttribute("href"),
     ).toBe("/compare");
+    expect(screen.getByRole("button", { name: "Ask advisor" })).toBeTruthy();
     expect(
       screen.getByRole("heading", {
         level: 2,
@@ -43,10 +44,10 @@ describe("ChatPage", () => {
     ).toBeTruthy();
 
     expect(
-      container.querySelector('[data-message-id="cmp-steve-jobs-001"]'),
+      container.querySelector('[data-persona-slug="steve-jobs"]'),
     ).toBeTruthy();
     expect(
-      container.querySelector('[data-persona-slug="steve-jobs"]'),
+      container.querySelector('[data-message-id^="cmp-steve-jobs-"]'),
     ).toBeTruthy();
     expect(container.querySelector('[data-mode="single_persona"]')).toBeTruthy();
   });

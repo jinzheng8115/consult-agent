@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import HomePage from "./page";
 
 describe("HomePage", () => {
-  it("renders the V1 homepage hero and persona discovery entry points", () => {
-    render(<HomePage />);
+  it("renders the V1 homepage hero and persona discovery entry points", async () => {
+    render(await HomePage());
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Advisor Chat" }),
@@ -36,6 +36,12 @@ describe("HomePage", () => {
       within(featuredSection as HTMLElement).getByRole("heading", {
         level: 3,
         name: "Steve Jobs",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Continue conversations",
       }),
     ).toBeTruthy();
   });
