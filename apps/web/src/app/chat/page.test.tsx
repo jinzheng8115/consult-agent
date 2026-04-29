@@ -48,5 +48,6 @@ describe("ChatPage", () => {
     expect(
       container.querySelector('[data-persona-slug="steve-jobs"]'),
     ).toBeTruthy();
+    expect(container.querySelector('[data-mode="single_persona"]')).toBeTruthy();
   });
 });
