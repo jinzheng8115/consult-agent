@@ -12,6 +12,13 @@ pnpm --filter web dev
 uvicorn app.main:app --reload --app-dir apps/api
 ```
 
+## 关键页面
+
+- 首页：`http://localhost:3000/`
+- 单顾问聊天：`http://localhost:3000/chat`
+- 多顾问对比：`http://localhost:3000/compare`
+- 顾问详情：`http://localhost:3000/personas/steve-jobs`
+
 可选环境变量：
 
 ```bash
@@ -81,3 +88,11 @@ pnpm --filter web test
 ```bash
 pnpm --filter web exec playwright test
 ```
+
+## 推荐验收顺序
+
+1. 打开首页，输入一个问题
+2. 点击 `Ask one advisor`，确认问题被带入 `/chat`
+3. 返回首页，再点击 `Compare advisors`，确认问题被带入 `/compare`
+4. 在 compare 页确认多个顾问回答已渲染
+5. 打开 `/personas/steve-jobs`，确认详情页与开始对话入口可用

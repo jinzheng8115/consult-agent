@@ -210,6 +210,44 @@ npx skills add alchaincyf/nuwa-skill
 - `packages/personas`: 结构化 persona 内容占位
 - `packages/shared`: 前端共享类型包
 
+### 当前已落地能力
+
+- 首页已接入真实 persona 列表与最近会话
+- 顾问详情页：`/personas/[slug]`
+- 单顾问聊天页：`/chat`
+- 多顾问同题页：`/compare`
+- 首页输入问题后可直接带 query 跳到单聊或对比页
+- compare 页可保留问题上下文，便于继续比较不同顾问
+- `/api/chat` 已接入 LLM Runtime
+- LLM provider 当前支持：
+  - `stub`
+  - `openai`
+  - `anthropic`
+  - 其中 DeepSeek 通过 OpenAI 兼容模式接入
+
+### 本地启动
+
+前端：
+
+```bash
+pnpm --filter web dev
+```
+
+后端：
+
+```bash
+uvicorn app.main:app --reload --app-dir apps/api
+```
+
+### 关键页面
+
+- `/`
+- `/chat`
+- `/compare`
+- `/personas/steve-jobs`
+
+更完整的本地运行与 LLM 配置说明见 [docs/v1-runbook.md](docs/v1-runbook.md)。
+
 ---
 
 ## 达尔文.skill：让所有Skill持续进化
