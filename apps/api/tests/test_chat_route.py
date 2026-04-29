@@ -1,3 +1,5 @@
+import os
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -6,7 +8,13 @@ from app.main import app
 client = TestClient(app)
 
 
+def _force_stub_provider() -> None:
+    os.environ["LLM_PROVIDER"] = "stub"
+    os.environ["LLM_MODEL"] = "stub-advisor-v1"
+
+
 def test_chat_route_returns_framework_payload():
+    _force_stub_provider()
     response = client.post(
         "/api/chat",
         json={
@@ -29,6 +37,7 @@ def test_chat_route_returns_framework_payload():
 
 
 def test_chat_route_returns_retrieval_payload_for_fact_question():
+    _force_stub_provider()
     response = client.post(
         "/api/chat",
         json={
@@ -54,6 +63,7 @@ def test_chat_route_returns_retrieval_payload_for_fact_question():
 
 
 def test_chat_route_returns_retrieval_payload_for_mixed_question():
+    _force_stub_provider()
     response = client.post(
         "/api/chat",
         json={
@@ -79,6 +89,7 @@ def test_chat_route_returns_retrieval_payload_for_mixed_question():
 
 
 def test_chat_route_rejects_empty_persona_slugs():
+    _force_stub_provider()
     response = client.post(
         "/api/chat",
         json={

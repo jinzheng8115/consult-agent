@@ -110,8 +110,37 @@ class OpenAiLlmClient(BaseLlmClient):
     api_key: str
     base_url: str
     model: str
+    api_format: str = "responses"
 
     def generate(self, messages: list[ChatMessage]) -> LlmResult:
+        if self.api_format == "chat_completions":
+            response = _post_json(
+                url=f"{self.base_url.rstrip('/')}/chat/completions",
+                payload={
+                    "model": self.model,
+                    "messages": messages,
+                },
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                },
+            )
+            choices = response.get("choices", [])
+            first_choice = choices[0] if isinstance(choices, list) and choices else {}
+            message = first_choice.get("message", {}) if isinstance(first_choice, dict) else {}
+            answer = str(message.get("content", "")).strip()
+            usage_payload = response.get("usage", {})
+            usage = _build_usage(
+                prompt_tokens=usage_payload.get("prompt_tokens") if isinstance(usage_payload, dict) else 0,
+                completion_tokens=usage_payload.get("completion_tokens") if isinstance(usage_payload, dict) else 0,
+                total_tokens=usage_payload.get("total_tokens") if isinstance(usage_payload, dict) else None,
+            )
+            return LlmResult(
+                model=str(response.get("model", self.model)),
+                answer=answer or "The model returned an empty response.",
+                usage=usage,
+                finishReason=str(first_choice.get("finish_reason", "stop")) if isinstance(first_choice, dict) else "stop",
+            )
+
         response = _post_json(
             url=f"{self.base_url.rstrip('/')}/responses",
             payload={
@@ -214,6 +243,7 @@ def create_llm_client() -> BaseLlmClient:
             base_url=get_setting("OPENAI_BASE_URL", "https://api.openai.com/v1")
             or "https://api.openai.com/v1",
             model=get_setting("OPENAI_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini",
+            api_format=get_setting("OPENAI_API_FORMAT", "responses") or "responses",
         )
 
     if provider == "anthropic":
