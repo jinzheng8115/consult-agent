@@ -8,7 +8,9 @@ const args = process.argv.slice(2).map((arg) => {
   return arg;
 });
 
-const result = spawnSync("vitest", ["run", ...args], {
+const vitestArgs = args.length > 0 ? args : ["src"];
+
+const result = spawnSync("vitest", ["run", ...vitestArgs], {
   stdio: "inherit",
 });
 
