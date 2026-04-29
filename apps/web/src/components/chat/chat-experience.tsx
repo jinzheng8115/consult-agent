@@ -9,14 +9,16 @@ import {
 
 type ChatExperienceProps = {
   initialPersonaSlug: string;
+  initialQuestion?: string;
   title: string;
 };
 
 export function ChatExperience({
   initialPersonaSlug,
+  initialQuestion = "",
   title,
 }: ChatExperienceProps) {
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   const [response, setResponse] = useState<ChatResponse | null>(null);
   const [isPending, startTransition] = useTransition();
 

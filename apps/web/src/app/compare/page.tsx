@@ -5,15 +5,24 @@ import { compareAdvisorAnswers } from "../../lib/api";
 
 const DEFAULT_COMPARE_PERSONAS = ["steve-jobs", "naval", "paul-graham"];
 
-export default async function ComparePage() {
-  const items = await compareAdvisorAnswers(
-    "What makes a product hard to ignore?",
-    DEFAULT_COMPARE_PERSONAS,
-  );
+type ComparePageProps = {
+  searchParams?: Promise<{
+    q?: string;
+  }>;
+};
+
+export default async function ComparePage({
+  searchParams,
+}: ComparePageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const initialQuestion =
+    resolvedSearchParams.q ?? "What makes a product hard to ignore?";
+  const items = await compareAdvisorAnswers(initialQuestion, DEFAULT_COMPARE_PERSONAS);
 
   return (
     <CompareExperience
       initialItems={items}
+      initialQuestion={initialQuestion}
       personaSlugs={DEFAULT_COMPARE_PERSONAS}
     />
   );

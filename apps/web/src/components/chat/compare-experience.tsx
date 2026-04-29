@@ -8,15 +8,17 @@ import { type CompareMessageItem } from "./message-card";
 
 type CompareExperienceProps = {
   initialItems: CompareMessageItem[];
+  initialQuestion: string;
   personaSlugs: string[];
 };
 
 export function CompareExperience({
   initialItems,
+  initialQuestion,
   personaSlugs,
 }: CompareExperienceProps) {
   const [items, setItems] = useState(initialItems);
-  const [question, setQuestion] = useState("What makes a product hard to ignore?");
+  const [question, setQuestion] = useState(initialQuestion);
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

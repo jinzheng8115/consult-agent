@@ -7,9 +7,16 @@ import ComparePage from "./page";
 
 describe("ComparePage", () => {
   it("renders a compare workspace with advisor answers", async () => {
-    render(await ComparePage());
+    render(
+      await ComparePage({
+        searchParams: Promise.resolve({
+          q: "How should I compare viewpoints?",
+        }),
+      }),
+    );
 
     expect(screen.getByRole("button", { name: "Compare advisors" })).toBeTruthy();
+    expect(screen.getByDisplayValue("How should I compare viewpoints?")).toBeTruthy();
     const list = screen.getByRole("list", { name: "Advisor comparison responses" });
     expect(within(list).getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
   });

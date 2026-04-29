@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import HomePage from "./page";
@@ -17,7 +17,7 @@ describe("HomePage", () => {
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Ask one advisor" }).getAttribute("href"),
-    ).toBe("/chat");
+    ).toBe("/chat?persona=steve-jobs");
     expect(
       screen
         .getByRole("link", { name: "Compare advisors" })
@@ -44,5 +44,12 @@ describe("HomePage", () => {
         name: "Continue conversations",
       }),
     ).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText("Ask a question..."), {
+      target: { value: "Should I compare perspectives?" },
+    });
+    expect(screen.getByRole("link", { name: "Compare advisors" }).getAttribute("href")).toBe(
+      "/compare?q=Should+I+compare+perspectives%3F",
+    );
   });
 });

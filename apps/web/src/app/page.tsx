@@ -14,10 +14,7 @@ export default async function HomePage() {
 
   return (
     <HomeShell
-      ctas={[
-        { href: "/chat", label: "Ask one advisor" },
-        { href: "/compare", label: "Compare advisors" },
-      ]}
+      defaultPersonaSlug={personas[0]?.slug ?? "steve-jobs"}
       featuredPersonas={featuredPersonas}
       recentSessions={sessions}
       title="Advisor Chat"

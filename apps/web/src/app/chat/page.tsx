@@ -6,10 +6,23 @@ import { CompareShell } from "../../components/chat/compare-shell";
 import { type CompareMessageItem } from "../../components/chat/message-card";
 import { compareAdvisorAnswers } from "../../lib/api";
 
-export default async function ChatPage() {
+type ChatPageProps = {
+  searchParams?: Promise<{
+    persona?: string;
+    q?: string;
+  }>;
+};
+
+export default async function ChatPage({
+  searchParams,
+}: ChatPageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const personaSlug = resolvedSearchParams.persona ?? "steve-jobs";
+  const initialQuestion =
+    resolvedSearchParams.q ?? "How should I sharpen a product strategy?";
   const compareResponses: CompareMessageItem[] = await compareAdvisorAnswers(
-    "How should I sharpen a product strategy?",
-    ["steve-jobs", "naval"],
+    initialQuestion,
+    [personaSlug, "naval"],
   );
   return (
     <ChatShell
@@ -18,7 +31,8 @@ export default async function ChatPage() {
       compareSection={
         <>
           <ChatExperience
-            initialPersonaSlug="steve-jobs"
+            initialPersonaSlug={personaSlug}
+            initialQuestion={initialQuestion}
             title="Ask one advisor"
           />
           <CompareShell

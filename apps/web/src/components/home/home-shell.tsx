@@ -1,23 +1,21 @@
 import React from "react";
 
 import { PersonaCard, type PersonaCardProps } from "../persona/persona-card";
+import { HomePromptActions } from "./home-prompt-actions";
 import {
   RecentSessions,
   type RecentSession,
 } from "./recent-sessions";
 
 type HomeShellProps = {
-  ctas: {
-    href: string;
-    label: string;
-  }[];
+  defaultPersonaSlug: string;
   featuredPersonas: PersonaCardProps[];
   recentSessions?: RecentSession[];
   title: string;
 };
 
 export function HomeShell({
-  ctas,
+  defaultPersonaSlug,
   featuredPersonas,
   recentSessions,
   title,
@@ -27,19 +25,8 @@ export function HomeShell({
       <section aria-label="hero">
         <h1>{title}</h1>
         <form aria-label="Ask a question form">
-          <input
-            type="text"
-            placeholder="Ask a question..."
-            aria-label="Ask a question..."
-          />
+          <HomePromptActions defaultPersonaSlug={defaultPersonaSlug} />
         </form>
-        <nav aria-label="Primary actions">
-          {ctas.map(({ href, label }) => (
-            <a key={href} href={href}>
-              {label}
-            </a>
-          ))}
-        </nav>
       </section>
       <section aria-labelledby="featured-personas-title">
         <h2 id="featured-personas-title">Featured personas</h2>

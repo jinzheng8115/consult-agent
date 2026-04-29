@@ -7,7 +7,14 @@ import ChatPage from "./page";
 
 describe("ChatPage", () => {
   it("renders the chat shell with contract-shaped compare data", async () => {
-    const { container } = render(await ChatPage());
+    const { container } = render(
+      await ChatPage({
+        searchParams: Promise.resolve({
+          persona: "steve-jobs",
+          q: "How should I sharpen a product strategy?",
+        }),
+      }),
+    );
 
     expect(
       screen.getAllByPlaceholderText("Continue the conversation..."),
