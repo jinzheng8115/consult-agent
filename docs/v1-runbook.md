@@ -15,15 +15,36 @@ uvicorn app.main:app --reload --app-dir apps/api
 可选环境变量：
 
 ```bash
+cp .env.example .env
+
 export LLM_PROVIDER=stub
 export LLM_MODEL=stub-advisor-v1
 ```
 
 说明：
 
-- 当前仓库默认使用 `stub` provider，方便本地开发和测试
-- 如果后续要接真实模型供应商，可以在 `apps/api/app/llm/client.py` 里扩展 live provider
-- 尚未配置真实 key 时，不需要设置 `OPENAI_API_KEY`
+- 当前支持 3 种 provider：
+  - `stub`
+  - `openai`
+  - `anthropic`
+- 所有模型配置建议写入仓库根目录 `.env`
+- 尚未配置真实 key 时，使用 `stub` 即可
+
+推荐 `.env`：
+
+```bash
+LLM_PROVIDER=stub
+LLM_TIMEOUT_SECONDS=30
+
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4.1-mini
+OPENAI_BASE_URL=https://api.openai.com/v1
+
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-3-5-sonnet-latest
+ANTHROPIC_BASE_URL=https://api.anthropic.com/v1
+ANTHROPIC_VERSION=2023-06-01
+```
 
 ## 运行 API 测试
 
