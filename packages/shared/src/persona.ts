@@ -8,8 +8,8 @@ export type PersonaProfile = {
   name: string;
   slug: string;
   summary: string;
-  mentalModels: string[];
-  decisionHeuristics: string[];
-  expressionDna: PersonaExpressionDna;
+  mental_models: string[];
+  decision_heuristics: string[];
+  expression_dna: PersonaExpressionDna;
   boundaries: string[];
 };

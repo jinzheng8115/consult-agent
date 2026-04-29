@@ -7,9 +7,9 @@ describe("PersonaProfile", () => {
       name: "Steve Jobs",
       slug: "steve-jobs",
       summary: "Product advisor",
-      mentalModels: [],
-      decisionHeuristics: [],
-      expressionDna: {
+      mental_models: [],
+      decision_heuristics: [],
+      expression_dna: {
         tone: "direct",
       },
       boundaries: [],

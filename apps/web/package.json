@@ -1,6 +1,9 @@
 {
   "name": "web",
   "private": true,
+  "dependencies": {
+    "@nuwa/shared": "workspace:*"
+  },
   "devDependencies": {
     "vitest": "^2.1.0"
   },
@@ -8,6 +11,6 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "next lint",
-    "test": "sh -c 'if [ $# -eq 0 ]; then exec vitest run; fi; file=${1#apps/web/}; exec vitest run \"$file\"' sh"
+    "test": "node ./scripts/test.mjs"
   }
 }
