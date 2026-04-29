@@ -21,12 +21,14 @@ export function MessageCard({ item, question }: MessageCardProps) {
   return (
     <article
       aria-labelledby={titleId}
+      className="compare-card"
       data-message-id={item.id}
       data-persona-slug={item.personaSlug}
     >
+      <p className="persona-kicker">顾问视角</p>
       <h3 id={titleId}>{item.displayName}</h3>
       <p>{item.message}</p>
-      <a href={continueHref}>Continue with {item.displayName}</a>
+      <a href={continueHref}>继续和 {item.displayName} 深聊</a>
     </article>
   );
 }

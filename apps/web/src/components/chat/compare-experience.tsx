@@ -35,22 +35,29 @@ export function CompareExperience({
   }
 
   return (
-    <main data-compare-page="true">
-      <form aria-label="Compare advisors form" onSubmit={handleSubmit}>
-        <input
-          aria-label="Question for multiple advisors"
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Question for multiple advisors"
-          type="text"
-          value={question}
-        />
-        <button type="submit">{isPending ? "Comparing..." : "Compare advisors"}</button>
-      </form>
+    <main className="page-shell compare-page" data-compare-page="true">
+      <section aria-label="多顾问会诊" className="hero-card">
+        <p className="eyebrow">多顾问会诊</p>
+        <h1>让几位顾问一起看看</h1>
+        <p>同一个问题，几位顾问会从不同角度回应你。</p>
+        <form aria-label="多顾问提问表单" onSubmit={handleSubmit}>
+          <input
+            aria-label="多顾问问题"
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder="把你现在最想想清楚的事写下来"
+            type="text"
+            value={question}
+          />
+          <button type="submit">
+            {isPending ? "顾问们正在整理…" : "开始会诊"}
+          </button>
+        </form>
+      </section>
       <CompareShell
         items={items}
-        listLabel="Advisor comparison responses"
+        listLabel="顾问会诊结果"
         question={question}
-        title="Same question, different minds"
+        title="先看看不同顾问会怎么理解这件事"
       />
     </main>
   );
