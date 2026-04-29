@@ -1,15 +1,24 @@
 import React from "react";
 
+import { MessageCard, type CompareMessageItem } from "./message-card";
+
 type CompareShellProps = {
-  children?: React.ReactNode;
+  items: CompareMessageItem[];
+  listLabel: string;
   title: string;
 };
 
-export function CompareShell({ children, title }: CompareShellProps) {
+export function CompareShell({ items, listLabel, title }: CompareShellProps) {
   return (
     <section aria-labelledby="compare-shell-title">
       <h2 id="compare-shell-title">{title}</h2>
-      <div data-compare-shell="true">{children}</div>
+      <ul aria-label={listLabel} data-compare-count={items.length}>
+        {items.map((item) => (
+          <li key={item.id}>
+            <MessageCard item={item} />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
