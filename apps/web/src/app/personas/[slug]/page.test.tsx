@@ -13,5 +13,8 @@ describe("PersonaDetailPage", () => {
     expect(screen.getByRole("link", { name: "现在就和 TA 聊" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "加入多顾问一起看看" })).toBeTruthy();
     expect(screen.getByText("适合这样开场")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "回答风格" })).toBeTruthy();
+    expect(screen.getByText("更偏第一性原理，重视品味、取舍与关键判断。")).toBeTruthy();
+    expect(screen.queryByText("steve-jobs-perspective")).toBeNull();
   });
 });
