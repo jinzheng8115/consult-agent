@@ -1,0 +1,5 @@
+{
+  "name": "@nuwa/shared",
+  "private": true,
+  "type": "module"
+}
