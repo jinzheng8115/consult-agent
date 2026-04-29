@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useRef, useState } from "react";
 
 import { compareAdvisorAnswers } from "../../lib/api";
 import { CompareShell } from "./compare-shell";
@@ -18,20 +18,48 @@ export function CompareExperience({
   personaSlugs,
 }: CompareExperienceProps) {
   const [items, setItems] = useState(initialItems);
-  const [question, setQuestion] = useState(initialQuestion);
-  const [isPending, startTransition] = useTransition();
+  const [draftQuestion, setDraftQuestion] = useState(initialQuestion);
+  const [submittedQuestion, setSubmittedQuestion] = useState(initialQuestion);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isPending, setIsPending] = useState(false);
+  const latestRequestIdRef = useRef(0);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextQuestion = question.trim();
+    if (isPending) {
+      return;
+    }
+
+    const nextQuestion = draftQuestion.trim();
     if (!nextQuestion) {
       return;
     }
 
-    startTransition(async () => {
+    const requestId = latestRequestIdRef.current + 1;
+    latestRequestIdRef.current = requestId;
+    setErrorMessage(null);
+    setIsPending(true);
+
+    try {
       const nextItems = await compareAdvisorAnswers(nextQuestion, personaSlugs);
+      if (latestRequestIdRef.current !== requestId) {
+        return;
+      }
+
       setItems(nextItems);
-    });
+      setSubmittedQuestion(nextQuestion);
+      setDraftQuestion(nextQuestion);
+    } catch {
+      if (latestRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      setErrorMessage("这次会诊没有成功，你可以再试一次。");
+    } finally {
+      if (latestRequestIdRef.current === requestId) {
+        setIsPending(false);
+      }
+    }
   }
 
   return (
@@ -43,20 +71,21 @@ export function CompareExperience({
         <form aria-label="多顾问提问表单" onSubmit={handleSubmit}>
           <input
             aria-label="多顾问问题"
-            onChange={(event) => setQuestion(event.target.value)}
+            onChange={(event) => setDraftQuestion(event.target.value)}
             placeholder="把你现在最想想清楚的事写下来"
             type="text"
-            value={question}
+            value={draftQuestion}
           />
-          <button type="submit">
+          <button disabled={isPending} type="submit">
             {isPending ? "顾问们正在整理…" : "开始会诊"}
           </button>
         </form>
+        {errorMessage ? <p role="alert">{errorMessage}</p> : null}
       </section>
       <CompareShell
         items={items}
         listLabel="顾问会诊结果"
-        question={question}
+        question={submittedQuestion}
         title="先看看不同顾问会怎么理解这件事"
       />
     </main>

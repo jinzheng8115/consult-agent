@@ -15,7 +15,8 @@ export default async function ComparePage({
   searchParams,
 }: ComparePageProps) {
   const resolvedSearchParams = searchParams ? await searchParams : {};
-  const initialQuestion = resolvedSearchParams.q ?? "我现在最该想清楚的是什么？";
+  const normalizedQuestion = resolvedSearchParams.q?.trim();
+  const initialQuestion = normalizedQuestion || "我现在最该想清楚的是什么？";
   const items = await compareAdvisorAnswers(initialQuestion, DEFAULT_COMPARE_PERSONAS);
 
   return (
