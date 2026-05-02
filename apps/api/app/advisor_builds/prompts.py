@@ -16,7 +16,9 @@ def build_profile_messages(
             "role": "system",
             "content": (
                 "你是 ai-consult agent 的顾问画像生成器。只返回严格 JSON，"
-                "不要 markdown。字段：routerSummary, expertise, exampleQuestions。"
+                "不要 markdown。字段：routerSummary, expertise, exampleQuestions, "
+                "categories, bestFor, notBestFor, routingKeywords, "
+                "conversationStarters。"
             ),
         },
         {
@@ -25,7 +27,12 @@ def build_profile_messages(
                 f"顾问名称：{request_payload.get('name')}\n"
                 f"聚焦方向：{request_payload.get('focus')}\n"
                 f"用途：{request_payload.get('use_case')}\n"
-                f"补充说明：{request_payload.get('notes')}\n\n"
+                f"补充说明：{request_payload.get('notes')}\n"
+                f"适合场景提示：{request_payload.get('best_for')}\n"
+                f"不适合场景提示：{request_payload.get('not_best_for')}\n"
+                f"分类提示：{request_payload.get('categories')}\n\n"
+                "请保留用户提供的适合/不适合/分类提示，并补充用于语义路由的关键词"
+                "和至少 2 个 conversationStarters。\n\n"
                 f"调研摘要：\n{research_summary[:5000]}"
             ),
         },

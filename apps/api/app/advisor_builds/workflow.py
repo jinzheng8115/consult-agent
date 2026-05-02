@@ -10,6 +10,7 @@ from app.agent_runtime.artifacts import ArtifactStore
 from app.agent_runtime.schemas import RuntimeContext, RuntimeStep
 from app.llm.client import create_llm_client, get_setting
 
+from .profile import fallback_profile, normalize_profile
 from .prompts import build_profile_messages, build_repair_messages, build_skill_messages
 from .schemas import AdvisorBuildSource, AdvisorBuildValidation
 from .validator import validate_skill
@@ -124,6 +125,17 @@ class AdvisorBuildWorkflow:
             self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
             validation = validate_skill(skill_markdown, profile, slug=context.job.slug)
 
+        validation = validation.model_copy(
+            update={
+                "warnings": [
+                    str(item).strip()
+                    for item in profile.get("qualityWarnings", [])
+                    if str(item).strip()
+                ]
+                if isinstance(profile.get("qualityWarnings"), list)
+                else []
+            }
+        )
         self.store.write_artifact_json(
             context.build_id,
             "validation.json",
@@ -269,43 +281,6 @@ def generate_profile(
         return normalize_profile(parsed, request_payload)
     except Exception:
         return fallback_profile(request_payload)
-
-
-def fallback_profile(request_payload: dict[str, object]) -> dict[str, object]:
-    name = str(request_payload.get("name") or "自建顾问")
-    focus = str(request_payload.get("focus") or "问题分析、决策建议和行动拆解")
-    use_case = str(request_payload.get("use_case") or "帮助用户把问题想清楚并形成下一步行动")
-    return {
-        "routerSummary": f"适合围绕{name}相关主题，提供{focus}方面的建议。",
-        "expertise": [item for item in [focus, use_case, "思维顾问"] if item][:4],
-        "exampleQuestions": [
-            f"请用{name}的视角帮我分析这个问题。",
-            f"如果从{focus}出发，我下一步该怎么做？",
-        ],
-    }
-
-
-def normalize_profile(
-    payload: object,
-    request_payload: dict[str, object],
-) -> dict[str, object]:
-    fallback = fallback_profile(request_payload)
-    if not isinstance(payload, dict):
-        return fallback
-    router_summary = str(payload.get("routerSummary") or fallback["routerSummary"]).strip()
-    expertise = payload.get("expertise")
-    questions = payload.get("exampleQuestions")
-    return {
-        "routerSummary": router_summary[:300],
-        "expertise": [str(item).strip() for item in expertise if str(item).strip()][:6]
-        if isinstance(expertise, list)
-        else fallback["expertise"],
-        "exampleQuestions": [
-            str(item).strip() for item in questions if str(item).strip()
-        ][:4]
-        if isinstance(questions, list)
-        else fallback["exampleQuestions"],
-    }
 
 
 def generate_skill_markdown(

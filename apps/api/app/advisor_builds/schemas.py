@@ -14,11 +14,27 @@ class AdvisorBuildCreateRequest(BaseModel):
     use_case: str | None = Field(default=None, max_length=240)
     notes: str | None = Field(default=None, max_length=2000)
     reference_urls: list[HttpUrl] = Field(default_factory=list, max_length=5)
+    best_for: list[str] = Field(default_factory=list, max_length=8)
+    not_best_for: list[str] = Field(default_factory=list, max_length=8)
+    categories: list[str] = Field(default_factory=list, max_length=5)
 
     @field_validator("name", "focus", "use_case", "notes")
     @classmethod
     def strip_text(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("best_for", "not_best_for", "categories")
+    @classmethod
+    def clean_hint_list(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            candidate = str(item).strip()[:80]
+            if not candidate or candidate in seen:
+                continue
+            cleaned.append(candidate)
+            seen.add(candidate)
+        return cleaned
 
 
 class AdvisorBuildCreateResponse(BaseModel):
@@ -37,6 +53,7 @@ class AdvisorBuildSource(BaseModel):
 class AdvisorBuildValidation(BaseModel):
     ok: bool
     errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class AdvisorBuildEvent(BaseModel):

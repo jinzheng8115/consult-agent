@@ -81,6 +81,65 @@ def test_advisor_build_can_generate_and_publish(monkeypatch):
         _clean_build_artifacts(build_id, slug)
 
 
+def test_advisor_build_generates_enhanced_profile_fields(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    try:
+        create_response = client.post(
+            "/api/advisor-builds",
+            json={
+                "name": "AI 增长顾问",
+                "focus": "AI 产品增长和留存优化",
+                "use_case": "帮助产品团队判断增长优先级",
+                "best_for": ["AI 产品增长", "用户留存", "商业化路径"],
+                "not_best_for": ["法律意见", "医疗诊断"],
+                "categories": ["产品", "增长"],
+            },
+        )
+        assert create_response.status_code == 200
+        created = create_response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status = client.get(f"/api/advisor-builds/{build_id}").json()
+        profile = status["profile_preview"]
+
+        assert profile["categories"] == ["产品", "增长"]
+        assert "AI 产品增长" in profile["bestFor"]
+        assert "法律意见" in profile["notBestFor"]
+        assert "AI 产品增长" in profile["routingKeywords"]
+        assert len(profile["conversationStarters"]) >= 2
+        assert isinstance(profile["qualityWarnings"], list)
+        assert status["validation"]["ok"] is True
+        assert isinstance(status["validation"]["warnings"], list)
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_profile_quality_warnings_are_non_blocking(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Sparse Advisor", focus="泛咨询")
+    )
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.validation is not None
+        assert status.validation.ok is True
+        assert status.validation.warnings
+        assert status.profile_preview is not None
+        assert status.profile_preview["qualityWarnings"] == status.validation.warnings
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
 def test_advisor_build_uses_deterministic_slug_for_chinese_names():
     first_slug = advisor_build_service._slugify("张三顾问")
     second_slug = advisor_build_service._slugify("张三顾问")
