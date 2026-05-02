@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.advisor_builds import service as advisor_build_service
-from app.advisor_builds.profile import clean_string_list, fallback_profile
+from app.advisor_builds.profile import clean_string_list, fallback_profile, normalize_profile
 from app.advisor_builds.schemas import AdvisorBuildCreateRequest, AdvisorBuildValidation
 from app.main import app
 from app.personas.service import refresh_personas
@@ -118,6 +118,41 @@ def test_advisor_build_generates_enhanced_profile_fields(monkeypatch):
         assert isinstance(status["validation"]["warnings"], list)
     finally:
         _clean_build_artifacts(build_id, slug)
+
+
+def test_normalize_profile_preserves_request_hints_when_llm_supplies_values():
+    profile = normalize_profile(
+        {
+            "routerSummary": "适合围绕企业 AI 转型提供建议。",
+            "categories": ["战略"],
+            "bestFor": ["企业转型"],
+            "notBestFor": ["投资建议"],
+            "routingKeywords": ["转型路线"],
+            "conversationStarters": ["请帮我判断 AI 转型路线。"],
+        },
+        {
+            "name": "AI 产品顾问",
+            "focus": "AI 产品战略",
+            "use_case": "帮助团队判断 AI 产品机会",
+            "categories": ["产品", "AI"],
+            "best_for": ["AI 产品规划", "MVP 取舍"],
+            "not_best_for": ["法律意见", "医疗诊断"],
+        },
+    )
+
+    assert profile["categories"][:2] == ["产品", "AI"]
+    assert "战略" in profile["categories"]
+    assert "AI 产品规划" in profile["bestFor"]
+    assert "MVP 取舍" in profile["bestFor"]
+    assert "企业转型" in profile["bestFor"]
+    assert "法律意见" in profile["notBestFor"]
+    assert "医疗诊断" in profile["notBestFor"]
+    assert "投资建议" in profile["notBestFor"]
+    assert "产品" in profile["routingKeywords"]
+    assert "AI 产品规划" in profile["routingKeywords"]
+    assert "法律意见" in profile["routingKeywords"]
+    assert "AI 产品顾问" in profile["routingKeywords"]
+    assert len(profile["routingKeywords"]) <= 12
 
 
 def test_published_custom_advisor_can_be_routed_and_used(monkeypatch):

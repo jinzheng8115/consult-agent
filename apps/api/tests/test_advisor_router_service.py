@@ -125,6 +125,48 @@ def test_retrieve_candidates_uses_routing_keywords(monkeypatch):
     assert "路由关键词" in candidates[0].reason or "适用场景" in candidates[0].reason
 
 
+def test_retrieve_candidates_demotes_not_best_for_even_with_positive_matches(monkeypatch):
+    from app.advisor_router.profiles import AdvisorRouterProfile
+
+    monkeypatch.setattr(
+        "app.advisor_router.retriever.list_advisor_profiles",
+        lambda: [
+            AdvisorRouterProfile(
+                name="AI 产品顾问",
+                slug="ai-product-advisor",
+                summary="适合 AI 产品增长。",
+                routerSummary="适合围绕 AI 产品增长、留存和商业化提供建议。",
+                expertise=["AI 产品"],
+                exampleQuestions=["AI 产品法律风险怎么判断？"],
+                categories=["产品", "AI"],
+                bestFor=["AI 产品规划", "用户留存", "商业化"],
+                notBestFor=["法律意见"],
+                routingKeywords=["AI 产品", "AI", "产品", "法律风险"],
+                conversationStarters=["我的 AI 产品留存低，该先改哪里？"],
+            ),
+            AdvisorRouterProfile(
+                name="边界判断顾问",
+                slug="boundary-advisor",
+                summary="适合合规边界判断。",
+                routerSummary="适合识别产品、合规和法律意见边界，并建议找专业人士。",
+                expertise=["合规边界", "风险识别"],
+                exampleQuestions=["这个问题需要法律意见吗？"],
+                categories=["合规", "风险"],
+                bestFor=["法律意见边界判断", "风险识别"],
+                notBestFor=[],
+                routingKeywords=["法律意见", "合规", "边界"],
+                conversationStarters=["这个产品问题是否需要专业法律意见？"],
+            ),
+        ],
+    )
+
+    candidates = retrieve_candidates("我的 AI 产品涉及法律意见，商业化该怎么做？")
+    demoted = next(item for item in candidates if item.slug == "ai-product-advisor")
+
+    assert candidates[0].slug != "ai-product-advisor"
+    assert "命中不适合场景" in demoted.reason
+
+
 def test_llm_router_prompt_includes_enhanced_fields():
     from app.advisor_router.llm_router import build_llm_router_prompt
     from app.advisor_router.profiles import AdvisorRouterProfile

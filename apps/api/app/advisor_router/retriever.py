@@ -115,7 +115,7 @@ def _score_profile(question: str, profile: AdvisorRouterProfile) -> tuple[float,
         matched = _matched_term(question, value)
         if not matched:
             continue
-        score -= 3.0
+        score -= 100.0
         reason = f"命中不适合场景：{matched}"
         if reason not in seen_reasons:
             reasons.append(reason)

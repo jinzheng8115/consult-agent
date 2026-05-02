@@ -30,6 +30,24 @@ def clean_string_list(
     return cleaned
 
 
+def merge_string_lists(
+    *values: object,
+    limit: int,
+    item_limit: int = 80,
+) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        for item in clean_string_list(value, limit=limit, item_limit=item_limit):
+            if item in seen:
+                continue
+            merged.append(item)
+            seen.add(item)
+            if len(merged) >= limit:
+                return merged
+    return merged
+
+
 def fallback_profile(request_payload: dict[str, object]) -> dict[str, object]:
     name = str(request_payload.get("name") or "自建顾问")
     focus = str(request_payload.get("focus") or "问题分析、决策建议和行动拆解")
@@ -81,10 +99,37 @@ def normalize_profile(
     router_summary = str(payload.get("routerSummary") or fallback["routerSummary"]).strip()
     expertise = clean_string_list(payload.get("expertise"), limit=6)
     questions = clean_string_list(payload.get("exampleQuestions"), limit=4)
-    categories = clean_string_list(payload.get("categories"), limit=5)
-    best_for = clean_string_list(payload.get("bestFor"), limit=8)
-    not_best_for = clean_string_list(payload.get("notBestFor"), limit=8)
-    routing_keywords = clean_string_list(payload.get("routingKeywords"), limit=12)
+    categories = merge_string_lists(
+        request_payload.get("categories"),
+        payload.get("categories"),
+        fallback["categories"],
+        limit=5,
+    )
+    best_for = merge_string_lists(
+        request_payload.get("best_for"),
+        payload.get("bestFor"),
+        fallback["bestFor"],
+        limit=8,
+    )
+    not_best_for = merge_string_lists(
+        request_payload.get("not_best_for"),
+        payload.get("notBestFor"),
+        fallback["notBestFor"],
+        limit=8,
+    )
+    routing_keywords = merge_string_lists(
+        request_payload.get("categories"),
+        request_payload.get("best_for"),
+        request_payload.get("not_best_for"),
+        [
+            request_payload.get("name"),
+            request_payload.get("focus"),
+            request_payload.get("use_case"),
+        ],
+        payload.get("routingKeywords"),
+        fallback["routingKeywords"],
+        limit=12,
+    )
     conversation_starters = clean_string_list(
         payload.get("conversationStarters"),
         limit=4,
