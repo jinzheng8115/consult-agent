@@ -4,6 +4,8 @@
 
 **Goal:** Extract the current advisor creation workflow into a project-local lightweight Agent Runtime while preserving V1 API, UI, artifacts, and behavior.
 
+**Status:** Completed and merged into `main` on 2026-05-02. The unchecked task boxes below are retained as the original implementation plan format; current canonical operation and smoke checks live in `docs/v1-runbook.md`.
+
 **Architecture:** Add a generic `agent_runtime` package for job persistence, events, tools, and workflow execution. Move advisor-specific prompts, validation, publishing, and workflow steps into focused `advisor_builds` modules, leaving `advisor_builds/service.py` as the API-facing orchestration layer.
 
 **Tech Stack:** FastAPI, Pydantic, local JSON artifact store, pytest, Next.js/Vitest for regression checks.

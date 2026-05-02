@@ -176,7 +176,7 @@ export function CompareExperience({
         error.message.includes("before reaching the backend") ||
         error.message.includes("Failed to fetch")
       ) {
-        return "后端接口还没有启动，请先运行 pnpm run run:v1。";
+        return "后端接口还没有启动，请先运行 pnpm dev。";
       }
 
       if (error.message.includes("502") || error.message.includes("LLM provider request failed")) {

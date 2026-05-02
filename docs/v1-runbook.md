@@ -3,13 +3,15 @@
 ## 一键启动
 
 ```bash
-pnpm run run:v1
+pnpm dev
 ```
 
 默认行为：
 
 - API：`http://0.0.0.0:8000`
 - Web：`http://0.0.0.0:3000`
+
+兼容说明：`pnpm run run:v1` 仍保留为旧命令别名，新文档和前端提示统一使用 `pnpm dev`。
 
 可选环境变量：
 
@@ -228,7 +230,7 @@ POST /api/advisor-builds/{job_id}/publish
 1. 启动前后端：
 
 ```bash
-pnpm run run:v1
+pnpm dev
 ```
 
 2. 验证后端路由接口：

@@ -4,6 +4,8 @@
 
 **Goal:** Build the V1.1 advisor creation loop so a newly created advisor has richer routing metadata, clearer generation quality feedback, and can be used immediately after publishing.
 
+**Status:** Completed and merged into `main` on 2026-05-02. The unchecked task boxes below are retained as the original implementation plan format; current canonical operation and smoke checks live in `docs/v1-runbook.md`.
+
 **Architecture:** Keep the current local Agent Runtime and artifact paths. Add a focused advisor profile helper module for enhanced `profile.json` normalization and quality warnings, extend router profile/retriever inputs without changing the router API schema, and update the H5 creation/detail pages to display and use the new metadata. Preserve compatibility with existing advisors that only have `routerSummary`, `expertise`, and `exampleQuestions`.
 
 **Tech Stack:** FastAPI, Pydantic, local JSON artifacts, pytest, Next.js 16, TypeScript, Vitest, Playwright.

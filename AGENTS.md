@@ -15,6 +15,8 @@
 - `/compare` is a multi-advisor consultation flow, not a pure comparison table.
 - From `/compare`, clicking a specific advisor opens `/chat?persona=...&compareHistory=...`; the chat page restores that advisor's prior compare answers and waits for a new user question. It must not resend the old compare question automatically.
 - LLM markdown-like output is rendered by `apps/web/src/components/chat/markdown-message.tsx`; do not use `dangerouslySetInnerHTML` for model text.
+- Advisor creation is backed by the internal lightweight runtime in `apps/api/app/agent_runtime/`.
+- Created advisor profiles can include `categories`, `bestFor`, `notBestFor`, `routingKeywords`, `conversationStarters`, and `qualityWarnings`; routing must preserve user-provided hints and strongly demote `notBestFor` matches.
 
 ## LLM Configuration
 
@@ -30,7 +32,7 @@
 ## Common Commands
 
 ```bash
-pnpm run run:v1
+pnpm dev
 PYTHONPATH=apps/api pytest apps/api/tests -q
 pnpm --filter web test
 pnpm --filter web build
@@ -39,7 +41,8 @@ pnpm --filter web exec tsc --noEmit
 
 ## Local Network Startup
 
-- `pnpm run run:v1` binds both API and Web to `0.0.0.0` by default for phone/LAN testing.
+- `pnpm dev` binds both API and Web to `0.0.0.0` by default for phone/LAN testing.
+- `pnpm run run:v1` is kept only as a legacy alias; prefer `pnpm dev` in new docs and UI copy.
 - In browser runtime, `apps/web/src/lib/api.ts` derives the API base from the current page host and port `8000` unless `NEXT_PUBLIC_API_BASE_URL` is set.
 - FastAPI allows local and common private-LAN frontend origins on port `3000` by default; override with `CORS_ALLOW_ORIGINS` or `CORS_ALLOW_ORIGIN_REGEX` when deploying.
 

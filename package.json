@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.0.0",
   "scripts": {
+    "dev": "bash ./scripts/run-v1.sh",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
     "run:v1": "bash ./scripts/run-v1.sh",

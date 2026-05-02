@@ -284,7 +284,7 @@ describe("ComparePage", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("后端接口还没有启动，请先运行 pnpm run run:v1。"),
+        screen.getByText("后端接口还没有启动，请先运行 pnpm dev。"),
       ).toBeTruthy();
     });
   });

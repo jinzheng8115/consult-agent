@@ -230,6 +230,9 @@ npx skills add alchaincyf/nuwa-skill
 - 历史和进行中的会话仍然保留，可继续回看和追问
 - 创建顾问功能已接入：`/advisors/new` 可创建顾问生成任务，后端生成 `SKILL.md` 与 `profile.json`，校验后发布到 `examples/custom/`
 - 创建顾问任务支持本地持久化、服务重启恢复、稳定 slug、原子发布和重复发布幂等返回
+- 创建顾问由内部轻量 Agent Runtime 执行，任务状态、事件、artifact 和发布流程已从业务 service 中拆出
+- 创建顾问会生成增强画像字段：`categories`、`bestFor`、`notBestFor`、`routingKeywords`、`conversationStarters`、`qualityWarnings`
+- 增强画像会用于顾问发现、详情页展示、开场问题、语义路由召回和不适合场景降权
 - `/api/chat` 已接入 LLM Runtime
 - LLM provider 当前支持：
   - `stub`
@@ -242,8 +245,10 @@ npx skills add alchaincyf/nuwa-skill
 一键启动前后端：
 
 ```bash
-pnpm run run:v1
+pnpm dev
 ```
+
+兼容说明：`pnpm run run:v1` 仍保留为旧命令别名，新文档和提示统一使用 `pnpm dev`。
 
 前端：
 
