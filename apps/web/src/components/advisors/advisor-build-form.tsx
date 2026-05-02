@@ -4,9 +4,9 @@ import React, { useState } from "react";
 
 import { createAdvisorBuild } from "../../lib/api";
 
-function parseReferenceUrls(value: string) {
+function parseList(value: string) {
   return value
-    .split(/[\n,，]/)
+    .split(/[\n,，、]/)
     .map((item) => item.trim())
     .filter(Boolean);
 }
@@ -17,6 +17,9 @@ export function AdvisorBuildForm() {
   const [useCase, setUseCase] = useState("");
   const [notes, setNotes] = useState("");
   const [referenceUrls, setReferenceUrls] = useState("");
+  const [bestFor, setBestFor] = useState("");
+  const [notBestFor, setNotBestFor] = useState("");
+  const [categories, setCategories] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -36,7 +39,10 @@ export function AdvisorBuildForm() {
         focus: focus.trim() || undefined,
         use_case: useCase.trim() || undefined,
         notes: notes.trim() || undefined,
-        reference_urls: parseReferenceUrls(referenceUrls),
+        reference_urls: parseList(referenceUrls),
+        best_for: parseList(bestFor),
+        not_best_for: parseList(notBestFor),
+        categories: parseList(categories),
       });
       window.location.href = `/advisor-builds/${build.id}`;
     } catch (error) {
@@ -95,6 +101,41 @@ export function AdvisorBuildForm() {
           rows={5}
           value={notes}
         />
+      </div>
+
+      <div className="advisor-build-grid">
+        <div className="advisor-build-field">
+          <label htmlFor="advisor-build-best-for">适合咨询的问题</label>
+          <textarea
+            id="advisor-build-best-for"
+            onChange={(event) => setBestFor(event.target.value)}
+            placeholder="例如：产品取舍、增长策略、关键决策复盘"
+            rows={4}
+            value={bestFor}
+          />
+        </div>
+        <div className="advisor-build-field">
+          <label htmlFor="advisor-build-not-best-for">不适合处理的问题</label>
+          <textarea
+            id="advisor-build-not-best-for"
+            onChange={(event) => setNotBestFor(event.target.value)}
+            placeholder="例如：医疗诊断、法律结论、实时投资建议"
+            rows={4}
+            value={notBestFor}
+          />
+        </div>
+      </div>
+
+      <div className="advisor-build-field">
+        <label htmlFor="advisor-build-categories">分类或标签</label>
+        <input
+          id="advisor-build-categories"
+          onChange={(event) => setCategories(event.target.value)}
+          placeholder="例如：产品、创业、增长"
+          type="text"
+          value={categories}
+        />
+        <small>可用换行、逗号、顿号分隔多个标签。</small>
       </div>
 
       <div className="advisor-build-field">

@@ -180,6 +180,9 @@ describe("buildChatPayload", () => {
         name: "Test Advisor",
         focus: "产品判断",
         reference_urls: ["https://example.com"],
+        best_for: ["产品战略", "取舍判断"],
+        not_best_for: ["医疗诊断"],
+        categories: ["产品", "战略"],
       }),
     ).resolves.toMatchObject({
       id: "ab_123",
@@ -197,6 +200,11 @@ describe("buildChatPayload", () => {
         body: expect.stringContaining("Test Advisor"),
       }),
     );
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      best_for: ["产品战略", "取舍判断"],
+      not_best_for: ["医疗诊断"],
+      categories: ["产品", "战略"],
+    });
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("/api/advisor-builds/ab_123/publish"),

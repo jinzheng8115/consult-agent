@@ -62,12 +62,24 @@ export type PersonaSummary = {
   name: string;
   slug: string;
   summary: string;
-  profile?: Record<string, unknown> | null;
+  profile?: EnhancedAdvisorProfile | null;
 };
 
 export type PersonaDetail = PersonaSummary & {
   skill_name: string;
   source_path: string;
+};
+
+export type EnhancedAdvisorProfile = {
+  routerSummary?: string;
+  expertise?: string[];
+  exampleQuestions?: string[];
+  categories?: string[];
+  bestFor?: string[];
+  notBestFor?: string[];
+  routingKeywords?: string[];
+  conversationStarters?: string[];
+  qualityWarnings?: string[];
 };
 
 export type AdvisorBuildCreatePayload = {
@@ -76,6 +88,9 @@ export type AdvisorBuildCreatePayload = {
   use_case?: string;
   notes?: string;
   reference_urls?: string[];
+  best_for?: string[];
+  not_best_for?: string[];
+  categories?: string[];
 };
 
 export type AdvisorBuildEvent = {
@@ -92,7 +107,7 @@ export type AdvisorBuildStatus = {
   current_step: string;
   error: string | null;
   artifact_preview: string | null;
-  profile_preview: Record<string, unknown> | null;
+  profile_preview: EnhancedAdvisorProfile | null;
   sources: Array<{
     url: string;
     title?: string | null;
@@ -102,6 +117,7 @@ export type AdvisorBuildStatus = {
   validation: {
     ok: boolean;
     errors: string[];
+    warnings?: string[];
   } | null;
   events: AdvisorBuildEvent[];
 };

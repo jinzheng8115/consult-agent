@@ -6,6 +6,7 @@ import {
   getAdvisorBuild,
   publishAdvisorBuild,
   type AdvisorBuildStatus,
+  type EnhancedAdvisorProfile,
 } from "../../lib/api";
 
 const STEP_LABELS: Record<string, string> = {
@@ -35,6 +36,18 @@ function getStepLabel(step: string) {
 
 function getStatusLabel(status: AdvisorBuildStatus["status"]) {
   return STATUS_LABELS[status] ?? status;
+}
+
+function profileList(
+  profile: EnhancedAdvisorProfile,
+  key: keyof EnhancedAdvisorProfile,
+) {
+  const value = profile[key];
+  return Array.isArray(value) ? value.filter(Boolean) : [];
+}
+
+function uniqueList(values: string[]) {
+  return Array.from(new Set(values.map((item) => item.trim()).filter(Boolean)));
 }
 
 export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
@@ -111,8 +124,17 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
             ? "确认预览内容没问题后，就可以发布到顾问列表。"
             : `暂时不能发布：${build.validation?.errors.join("；") || "结构校验还没有通过。"}`;
   const profile = build.profile_preview ?? {};
-  const expertise = Array.isArray(profile.expertise) ? profile.expertise : [];
-  const questions = Array.isArray(profile.exampleQuestions) ? profile.exampleQuestions : [];
+  const expertise = profileList(profile, "expertise");
+  const questions = profileList(profile, "exampleQuestions");
+  const categories = profileList(profile, "categories");
+  const bestFor = profileList(profile, "bestFor");
+  const notBestFor = profileList(profile, "notBestFor");
+  const routingKeywords = profileList(profile, "routingKeywords");
+  const conversationStarters = profileList(profile, "conversationStarters");
+  const qualityWarnings = uniqueList([
+    ...profileList(profile, "qualityWarnings"),
+    ...(build.validation?.warnings ?? []),
+  ]);
 
   return (
     <section className="advisor-build-detail">
@@ -137,10 +159,13 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
         <article className="advisor-build-panel">
           <h3>路由画像</h3>
           <p>{String(profile.routerSummary ?? "画像生成后会显示在这里。")}</p>
-          {expertise.length ? (
+          {[...categories, ...expertise].length ? (
             <div className="advisor-build-chip-row">
+              {categories.map((item) => (
+                <span key={`category-${item}`}>{String(item)}</span>
+              ))}
               {expertise.map((item) => (
-                <span key={String(item)}>{String(item)}</span>
+                <span key={`expertise-${item}`}>{String(item)}</span>
               ))}
             </div>
           ) : null}
@@ -150,6 +175,46 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
                 <li key={String(item)}>{String(item)}</li>
               ))}
             </ul>
+          ) : null}
+          {bestFor.length ? (
+            <>
+              <h4>适合咨询的问题</h4>
+              <ul className="advisor-build-question-list">
+                {bestFor.map((item) => (
+                  <li key={`best-for-${item}`}>{String(item)}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {notBestFor.length ? (
+            <>
+              <h4>不适合处理的问题</h4>
+              <ul className="advisor-build-question-list">
+                {notBestFor.map((item) => (
+                  <li key={`not-best-for-${item}`}>{String(item)}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {routingKeywords.length ? (
+            <>
+              <h4>路由关键词</h4>
+              <div className="advisor-build-chip-row">
+                {routingKeywords.map((item) => (
+                  <span key={`routing-keyword-${item}`}>{String(item)}</span>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {conversationStarters.length ? (
+            <>
+              <h4>开场问题</h4>
+              <ul className="advisor-build-question-list">
+                {conversationStarters.map((item) => (
+                  <li key={`conversation-starter-${item}`}>{String(item)}</li>
+                ))}
+              </ul>
+            </>
           ) : null}
         </article>
 
@@ -186,6 +251,16 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
 
       <article className="advisor-build-panel">
         <h3>Skill 预览</h3>
+        {qualityWarnings.length ? (
+          <div className="advisor-selection-alert">
+            <strong>质量提醒</strong>
+            <ul className="advisor-build-question-list">
+              {qualityWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {build.validation ? (
           <p className={build.validation.ok ? "advisor-build-ok" : "advisor-selection-alert"}>
             {build.validation.ok
