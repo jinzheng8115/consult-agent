@@ -2138,10 +2138,47 @@ select:focus-visible {
   line-height: 1.5;
 }
 
+.advisor-build-intro {
+  padding: 0.85rem;
+  border-radius: 18px;
+  background: rgba(47, 122, 120, 0.08);
+}
+
+.advisor-build-intro p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.62;
+}
+
 .advisor-build-grid,
 .advisor-build-panel-grid {
   display: grid;
   gap: 0.86rem;
+}
+
+.advisor-build-advanced {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.advisor-build-advanced-toggle {
+  width: fit-content;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-weight: 760;
+  text-decoration: underline;
+  text-underline-offset: 0.22rem;
+}
+
+.advisor-build-advanced-toggle[aria-expanded="true"] {
+  color: #9a5c37;
+}
+
+.advisor-build-advanced-panel {
+  display: grid;
+  gap: 0.86rem;
+  padding-top: 0.25rem;
 }
 
 .advisor-build-actions {

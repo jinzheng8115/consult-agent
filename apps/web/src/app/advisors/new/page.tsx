@@ -10,11 +10,11 @@ export default function NewAdvisorPage() {
           <div className="advisor-hero-copy">
             <p className="eyebrow">创建顾问</p>
             <h1 className="page-hero-title advisor-page-title">
-              <span className="page-hero-title-top">把一个人物或主题</span>
-              <span className="page-hero-title-bottom">变成可对话顾问</span>
+              <span className="page-hero-title-top">输入一个人物或主题</span>
+              <span className="page-hero-title-bottom">生成可对话顾问</span>
             </h1>
             <p className="page-hero-intro">
-              输入名字、用途和参考资料，系统会生成 Skill、路由画像和可发布的自建顾问。
+              只需要先告诉我想创建谁。系统会自动补齐画像、生成 Skill，并在发布前给你确认。
             </p>
           </div>
           <div className="advisor-hero-actions">
