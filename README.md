@@ -203,7 +203,7 @@ npx skills add alchaincyf/nuwa-skill
 
 ## ai-consult agent Workspace
 
-这个仓库正在增量引入一个 monorepo/workspace 骨架，用来承载 ai-consult agent 顾问对话应用。
+这个仓库现在同时保留原始 Skill 资产，并承载 ai-consult agent 顾问对话应用。V1 主链路已完成验收：首页提问、语义顾问路由、单顾问聊天、多顾问咨询、历史记录、顾问发现、顾问详情和 H5 创建顾问流程均已接入。
 
 - `apps/web`: H5 前端应用
 - `apps/api`: FastAPI 后端应用
@@ -217,6 +217,7 @@ npx skills add alchaincyf/nuwa-skill
 - 首页输入问题后会先自动匹配顾问，再进入单聊或多顾问咨询
 - 顾问详情页：`/personas/[slug]`
 - 顾问发现页：`/advisors`
+- 创建顾问页：`/advisors/new`
 - 历史会话页：`/history`
 - 单顾问聊天页：`/chat`
 - 多顾问咨询页：`/compare`
@@ -227,6 +228,8 @@ npx skills add alchaincyf/nuwa-skill
 - compare 结果支持一键进入对应顾问单聊；单聊页会展示该顾问在多顾问咨询中的历史回答，但不会把旧问题自动作为新一轮发送
 - LLM 返回的 Markdown 风格内容会在前端安全渲染为段落、列表和加粗重点，避免把 `**`、`-` 等源码直接展示给用户
 - 历史和进行中的会话仍然保留，可继续回看和追问
+- 创建顾问功能已接入：`/advisors/new` 可创建顾问生成任务，后端生成 `SKILL.md` 与 `profile.json`，校验后发布到 `examples/custom/`
+- 创建顾问任务支持本地持久化、服务重启恢复、稳定 slug、原子发布和重复发布幂等返回
 - `/api/chat` 已接入 LLM Runtime
 - LLM provider 当前支持：
   - `stub`
@@ -260,8 +263,19 @@ uvicorn app.main:app --reload --app-dir apps/api
 - `/chat`
 - `/compare`
 - `/advisors`
+- `/advisors/new`
 - `/history`
 - `/personas/steve-jobs`
+
+### V1 验收命令
+
+```bash
+PYTHONPATH=apps/api pytest apps/api/tests -q
+pnpm --filter web test
+pnpm --filter web exec tsc --noEmit
+pnpm --filter web build
+pnpm --filter web exec playwright test
+```
 
 更完整的本地运行与 LLM 配置说明见 [docs/v1-runbook.md](docs/v1-runbook.md)。
 
