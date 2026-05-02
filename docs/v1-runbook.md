@@ -196,6 +196,33 @@ POST /api/advisor-builds/{job_id}/publish
 - 重复点击发布不会覆盖其它顾问；已发布任务会返回同一个顾问详情地址
 - 校验会检查 frontmatter、`name` 与 slug 一致性、`description`、一级标题、诚实边界和 `profile.json`
 
+### V1.1 创建闭环字段
+
+创建顾问请求支持以下增强字段，用于顾问发现、路由召回和边界提示：
+
+- `best_for`：这个顾问最适合处理的问题类型，会用于用户确认页展示和路由加权
+- `not_best_for`：这个顾问不支持或不建议处理的问题类型，用于边界提示和路由降权
+- `categories`：顾问分类/标签，用于顾问发现页筛选和展示
+
+生成的 `profile.json` 会包含以下 V1.1 字段：
+
+- `categories`：规范化后的分类/标签
+- `bestFor`：适合问题列表
+- `notBestFor`：不适合问题列表
+- `routingKeywords`：语义路由和候选召回使用的关键词
+- `conversationStarters`：顾问详情页和聊天入口可展示的开场问题
+- `qualityWarnings`：创建质量提示；当 `validation.ok=true` 时这些提示是非阻断的，可以发布但建议用户确认
+
+### 创建顾问闭环 smoke check
+
+1. 启动前设置 `ADVISOR_CREATION_ENABLED=true` 和 `LLM_PROVIDER=stub`
+2. 打开 `http://localhost:3000/advisors/new`
+3. 创建一个测试顾问，填写名称、聚焦方向、用途，并补充 best-fit / not-best-fit / categories
+4. 提交后等待 `/advisor-builds/<job_id>` 进入 `等待确认`
+5. 确认页面展示分类、最适合问题、不适合问题、开场问题和 warnings
+6. 点击发布，并确认 `/personas/<slug>` 可以打开
+7. 确认 `/advisors` 能发现该顾问，`/api/router` 能路由到该顾问，`/chat?persona=<slug>` 能进入并使用该顾问
+
 ### 本地 smoke checks
 
 1. 启动前后端：

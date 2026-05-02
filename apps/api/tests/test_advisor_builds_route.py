@@ -120,6 +120,61 @@ def test_advisor_build_generates_enhanced_profile_fields(monkeypatch):
         _clean_build_artifacts(build_id, slug)
 
 
+def test_published_custom_advisor_can_be_routed_and_used(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    monkeypatch.setenv("ADVISOR_ROUTER_MODE", "rules")
+    build_id = None
+    slug = None
+
+    try:
+        create_response = client.post(
+            "/api/advisor-builds",
+            json={
+                "name": "AI Growth Advisor",
+                "focus": "AI 产品增长和留存优化",
+                "use_case": "帮助产品团队判断增长优先级",
+                "best_for": ["AI 产品增长", "用户留存"],
+                "categories": ["增长"],
+            },
+        )
+        assert create_response.status_code == 200
+        created = create_response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        publish_response = client.post(f"/api/advisor-builds/{build_id}/publish")
+        assert publish_response.status_code == 200
+
+        persona_response = client.get(f"/api/personas/{slug}")
+        assert persona_response.status_code == 200
+        assert persona_response.json()["profile"]["bestFor"]
+
+        route_response = client.post(
+            "/api/router",
+            json={
+                "question": "我的 AI 产品留存低，增长优先级该怎么判断？",
+                "mode": "single",
+                "candidatePersonaSlugs": [slug],
+            },
+        )
+        assert route_response.status_code == 200
+        assert route_response.json()["primaryAdvisorSlug"] == slug
+
+        chat_response = client.post(
+            "/api/chat",
+            json={
+                "mode": "single_persona",
+                "question": "我的 AI 产品留存低，应该先看什么？",
+                "personaSlugs": [slug],
+            },
+        )
+        assert chat_response.status_code == 200
+        assert chat_response.json()["activePersonaSlug"] == slug
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
 def test_profile_quality_warnings_are_non_blocking(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "stub")
 
