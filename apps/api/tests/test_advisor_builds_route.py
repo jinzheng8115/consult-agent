@@ -82,6 +82,38 @@ def test_advisor_build_can_generate_and_publish(monkeypatch):
         _clean_build_artifacts(build_id, slug)
 
 
+def test_advisor_build_accepts_name_only_creation(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    try:
+        create_response = client.post(
+            "/api/advisor-builds",
+            json={"name": "李想"},
+        )
+
+        assert create_response.status_code == 200
+        created = create_response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status_response = client.get(f"/api/advisor-builds/{build_id}")
+        assert status_response.status_code == 200
+        status = status_response.json()
+
+        assert status["status"] == "needs_review"
+        assert status["validation"]["ok"] is True
+        assert status["profile_preview"]["routerSummary"]
+        assert status["profile_preview"]["bestFor"]
+        assert status["profile_preview"]["notBestFor"]
+        assert status["profile_preview"]["conversationStarters"]
+        assert "不代表本人" in status["artifact_preview"]
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
 def test_advisor_build_generates_enhanced_profile_fields(monkeypatch):
     monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
     monkeypatch.setenv("LLM_PROVIDER", "stub")
