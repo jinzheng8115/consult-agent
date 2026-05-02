@@ -10,6 +10,10 @@ from app.advisor_router.schemas import CandidateAdvisor, RoutingDecision, Routin
 from app.llm.client import create_llm_client
 
 
+def _join(values: list[str]) -> str:
+    return "、".join(values) if values else "无"
+
+
 def parse_llm_routing_decision(text: str) -> RoutingDecision | None:
     content = text.strip()
     if not content:
@@ -39,13 +43,17 @@ def build_llm_router_prompt(
         if not profile:
             continue
 
-        expertise = "、".join(profile.expertise) if profile.expertise else "通用咨询"
         candidate_lines.append(
             "- "
             f"slug={candidate.slug}; "
             f"displayName={profile.name}; "
             f"routerSummary={profile.routerSummary}; "
-            f"expertise={expertise}; "
+            f"expertise={_join(profile.expertise)}; "
+            f"categories={_join(profile.categories)}; "
+            f"bestFor={_join(profile.bestFor)}; "
+            f"notBestFor={_join(profile.notBestFor)}; "
+            f"routingKeywords={_join(profile.routingKeywords)}; "
+            f"conversationStarters={_join(profile.conversationStarters)}; "
             f"retrieval_score={candidate.score}"
         )
 

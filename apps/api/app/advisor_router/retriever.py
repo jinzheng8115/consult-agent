@@ -7,9 +7,12 @@ from app.advisor_router.profiles import AdvisorRouterProfile, list_advisor_profi
 from app.advisor_router.schemas import CandidateAdvisor
 
 FIELD_WEIGHTS = {
-    "expertise": 4.0,
+    "routingKeywords": 5.5,
     "bestFor": 5.0,
+    "expertise": 4.0,
+    "categories": 3.0,
     "exampleQuestions": 3.5,
+    "conversationStarters": 3.0,
     "routerSummary": 2.0,
 }
 
@@ -86,9 +89,12 @@ def _score_profile(question: str, profile: AdvisorRouterProfile) -> tuple[float,
     seen_reasons: set[str] = set()
 
     field_labels = {
-        "expertise": "专业领域",
+        "routingKeywords": "路由关键词",
         "bestFor": "适用场景",
+        "expertise": "专业领域",
+        "categories": "顾问分类",
         "exampleQuestions": "相似问题",
+        "conversationStarters": "推荐开场",
         "routerSummary": "顾问摘要",
     }
 
@@ -104,6 +110,16 @@ def _score_profile(question: str, profile: AdvisorRouterProfile) -> tuple[float,
             if reason not in seen_reasons:
                 reasons.append(reason)
                 seen_reasons.add(reason)
+
+    for value in _values(getattr(profile, "notBestFor", None)):
+        matched = _matched_term(question, value)
+        if not matched:
+            continue
+        score -= 3.0
+        reason = f"命中不适合场景：{matched}"
+        if reason not in seen_reasons:
+            reasons.append(reason)
+            seen_reasons.add(reason)
 
     question_tokens = _tokens(question)
     summary_tokens = _tokens(profile.routerSummary)

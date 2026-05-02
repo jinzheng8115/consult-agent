@@ -12,6 +12,11 @@ class AdvisorRouterProfile(BaseModel):
     routerSummary: str
     expertise: list[str] = Field(default_factory=list)
     exampleQuestions: list[str] = Field(default_factory=list)
+    categories: list[str] = Field(default_factory=list)
+    bestFor: list[str] = Field(default_factory=list)
+    notBestFor: list[str] = Field(default_factory=list)
+    routingKeywords: list[str] = Field(default_factory=list)
+    conversationStarters: list[str] = Field(default_factory=list)
 
 
 PROFILE_OVERRIDES: dict[str, dict[str, list[str] | str]] = {
@@ -134,6 +139,13 @@ def _fallback_router_summary(summary: str) -> str:
     return summary or "适合基于该顾问人格的通用问题路由。"
 
 
+def _profile_list(profile: dict[str, object], key: str) -> list[str]:
+    value = profile.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str) and item]
+
+
 def list_advisor_profiles() -> list[AdvisorRouterProfile]:
     profiles: list[AdvisorRouterProfile] = []
     for persona in list_personas():
@@ -156,14 +168,22 @@ def list_advisor_profiles() -> list[AdvisorRouterProfile]:
                 expertise=list(
                     override.get(
                         "expertise",
-                        persona_profile.get("expertise", []),
+                        _profile_list(persona_profile, "expertise"),
                     )
                 ),
                 exampleQuestions=list(
                     override.get(
                         "exampleQuestions",
-                        persona_profile.get("exampleQuestions", []),
+                        _profile_list(persona_profile, "exampleQuestions"),
                     )
+                ),
+                categories=_profile_list(persona_profile, "categories"),
+                bestFor=_profile_list(persona_profile, "bestFor"),
+                notBestFor=_profile_list(persona_profile, "notBestFor"),
+                routingKeywords=_profile_list(persona_profile, "routingKeywords"),
+                conversationStarters=_profile_list(
+                    persona_profile,
+                    "conversationStarters",
                 ),
             )
         )

@@ -14,6 +14,17 @@ def test_advisor_profiles_include_routing_metadata():
     assert naval.routerSummary
 
 
+def test_router_profiles_include_enhanced_profile_fields():
+    profiles = list_advisor_profiles()
+    jobs = next(item for item in profiles if item.slug == "steve-jobs")
+
+    assert isinstance(jobs.categories, list)
+    assert isinstance(jobs.bestFor, list)
+    assert isinstance(jobs.notBestFor, list)
+    assert isinstance(jobs.routingKeywords, list)
+    assert isinstance(jobs.conversationStarters, list)
+
+
 def test_routing_request_defaults_to_single_adaptive():
     request = RoutingRequest(question="我该不该换工作？")
 
@@ -61,6 +72,76 @@ def test_retrieve_candidates_prefers_career_advisors():
 
     assert "naval" in slugs
     assert "munger" in slugs or "taleb" in slugs
+
+
+def test_retrieve_candidates_uses_routing_keywords(monkeypatch):
+    from app.advisor_router.profiles import AdvisorRouterProfile
+
+    monkeypatch.setattr(
+        "app.advisor_router.retriever.list_advisor_profiles",
+        lambda: [
+            AdvisorRouterProfile(
+                name="AI 增长顾问",
+                slug="ai-growth-advisor",
+                summary="适合 AI 产品增长。",
+                routerSummary="适合围绕 AI 产品增长、留存和商业化提供建议。",
+                expertise=["产品增长"],
+                exampleQuestions=["AI 产品留存低怎么办？"],
+                categories=["产品", "增长"],
+                bestFor=["AI 产品增长", "用户留存"],
+                notBestFor=["医疗诊断"],
+                routingKeywords=["AI 产品", "留存", "商业化"],
+                conversationStarters=["我的 AI 产品留存低，该先改哪里？"],
+            ),
+            AdvisorRouterProfile(
+                name="通用顾问",
+                slug="generic-advisor",
+                summary="适合通用问题。",
+                routerSummary="适合通用问题。",
+            ),
+        ],
+    )
+
+    candidates = retrieve_candidates("我的 AI 产品留存低，商业化该怎么做？")
+
+    assert candidates[0].slug == "ai-growth-advisor"
+    assert candidates[0].score > candidates[1].score
+    assert "路由关键词" in candidates[0].reason or "适用场景" in candidates[0].reason
+
+
+def test_llm_router_prompt_includes_enhanced_fields():
+    from app.advisor_router.llm_router import build_llm_router_prompt
+    from app.advisor_router.profiles import AdvisorRouterProfile
+    from app.advisor_router.schemas import CandidateAdvisor
+
+    prompt = build_llm_router_prompt(
+        question="我的 AI 产品留存低怎么办？",
+        candidates=[
+            CandidateAdvisor(slug="ai-growth-advisor", score=9.0, reason="test")
+        ],
+        profiles=[
+            AdvisorRouterProfile(
+                name="AI 增长顾问",
+                slug="ai-growth-advisor",
+                summary="适合 AI 产品增长。",
+                routerSummary="适合围绕 AI 产品增长、留存和商业化提供建议。",
+                expertise=["产品增长"],
+                exampleQuestions=["AI 产品留存低怎么办？"],
+                categories=["产品", "增长"],
+                bestFor=["AI 产品增长", "用户留存"],
+                notBestFor=["医疗诊断"],
+                routingKeywords=["AI 产品", "留存", "商业化"],
+                conversationStarters=["我的 AI 产品留存低，该先改哪里？"],
+            )
+        ],
+        recent_messages=None,
+    )
+
+    user_content = prompt[1]["content"]
+    assert "categories=产品、增长" in user_content
+    assert "bestFor=AI 产品增长、用户留存" in user_content
+    assert "notBestFor=医疗诊断" in user_content
+    assert "routingKeywords=AI 产品、留存、商业化" in user_content
 
 
 def test_route_advisor_returns_compare_when_confidence_is_low(monkeypatch):
