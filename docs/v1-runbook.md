@@ -189,6 +189,7 @@ POST /api/advisor-builds/{job_id}/publish
 
 实现细节：
 
+- 顾问创建现在由内部轻量 Agent Runtime 执行：`apps/api/app/agent_runtime/` 负责任务状态、事件、artifact 和顺序执行，`apps/api/app/advisor_builds/` 只保留顾问创建相关的 prompt、校验、发布和 workflow 逻辑
 - 创建任务会写入 `runtime/advisor-builds/<job_id>/job.json`，服务启动时会自动恢复 `queued` / `running` 状态的未完成任务
 - 英文或拼音名称会生成可读 slug；纯中文名称会生成稳定的 `advisor-<hash>` slug，避免每次随机变化
 - 发布时先写入临时目录，再重命名到 `examples/custom/<slug>-perspective/`，避免半发布状态
