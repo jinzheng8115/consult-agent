@@ -5,6 +5,22 @@ from app.advisor_router.schemas import RoutingDecision, RoutingRequest
 from app.advisor_router.service import route_advisor
 
 
+def test_profile_list_strips_whitespace_and_keeps_stringable_values():
+    from app.advisor_router.profiles import _profile_list
+
+    profile = {
+        "routingKeywords": [
+            " AI 产品 ",
+            2026,
+            "",
+            "   ",
+            "商业化",
+        ]
+    }
+
+    assert _profile_list(profile, "routingKeywords") == ["AI 产品", "2026", "商业化"]
+
+
 def test_advisor_profiles_include_routing_metadata():
     profiles = list_advisor_profiles()
     naval = next(item for item in profiles if item.slug == "naval")

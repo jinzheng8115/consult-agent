@@ -143,7 +143,7 @@ def _profile_list(profile: dict[str, object], key: str) -> list[str]:
     value = profile.get(key)
     if not isinstance(value, list):
         return []
-    return [item for item in value if isinstance(item, str) and item]
+    return [str(item).strip() for item in value if str(item).strip()]
 
 
 def list_advisor_profiles() -> list[AdvisorRouterProfile]:
