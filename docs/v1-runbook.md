@@ -166,11 +166,13 @@ ADVISOR_CREATION_MODEL=
 
 本地流程：
 
-1. 打开 `http://localhost:3000/advisors/new`
-2. 输入顾问名称/主题、聚焦方向、用途、补充说明和可选参考链接
-3. 提交后进入 `/advisor-builds/<job_id>` 查看进度
-4. 校验通过后点击发布
-5. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
+1. 打开 `http://localhost:3000/advisors/new`，或从首页点击 `创建自己的顾问`
+2. 在 `想创建谁？` 中输入人物、主题或顾问能力，例如 `李想` 或 `小红书增长顾问`
+3. 可选填写 `希望 TA 主要帮你做什么？`
+4. 如需提高质量，展开 `补充资料和高级设置`，补充参考链接、聚焦方向、适合/不适合问题和分类
+5. 提交后进入 `/advisor-builds/<job_id>` 查看进度
+6. 校验通过后点击发布
+7. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
 
 后端接口：
 
@@ -219,7 +221,7 @@ POST /api/advisor-builds/{job_id}/publish
 
 1. 启动前设置 `ADVISOR_CREATION_ENABLED=true` 和 `LLM_PROVIDER=stub`
 2. 打开 `http://localhost:3000/advisors/new`
-3. 创建一个测试顾问，填写名称、聚焦方向、用途，并补充 best-fit / not-best-fit / categories
+3. 创建一个测试顾问；最小路径只填写 `想创建谁？`，增强路径可展开高级设置补充 best-fit / not-best-fit / categories
 4. 提交后等待 `/advisor-builds/<job_id>` 进入 `等待确认`
 5. 确认页面展示分类、最适合问题、不适合问题、开场问题和 warnings
 6. 点击发布，并确认 `/personas/<slug>` 可以打开

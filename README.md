@@ -213,6 +213,7 @@ npx skills add alchaincyf/nuwa-skill
 ### 当前已落地能力
 
 - 首页已接入真实 persona 列表、最近会话与语义顾问匹配
+- 首页提供 `创建自己的顾问` 入口，可直接进入 `/advisors/new`
 - 后端提供 `POST /api/router` 语义顾问路由，用于按问题匹配单个顾问或多顾问组合
 - 首页输入问题后会先自动匹配顾问，再进入单聊或多顾问咨询
 - 顾问详情页：`/personas/[slug]`
@@ -229,6 +230,7 @@ npx skills add alchaincyf/nuwa-skill
 - LLM 返回的 Markdown 风格内容会在前端安全渲染为段落、列表和加粗重点，避免把 `**`、`-` 等源码直接展示给用户
 - 历史和进行中的会话仍然保留，可继续回看和追问
 - 创建顾问功能已接入：`/advisors/new` 可创建顾问生成任务，后端生成 `SKILL.md` 与 `profile.json`，校验后发布到 `examples/custom/`
+- 创建顾问默认只需要输入人物、主题或顾问能力；用途、参考链接、适合场景、不适合场景和分类都是可选增强
 - 创建顾问任务支持本地持久化、服务重启恢复、稳定 slug、原子发布和重复发布幂等返回
 - 创建顾问由内部轻量 Agent Runtime 执行，任务状态、事件、artifact 和发布流程已从业务 service 中拆出
 - 创建顾问会生成增强画像字段：`categories`、`bestFor`、`notBestFor`、`routingKeywords`、`conversationStarters`、`qualityWarnings`
