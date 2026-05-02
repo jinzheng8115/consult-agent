@@ -37,6 +37,51 @@ class BaseLlmClient(ABC):
         raise NotImplementedError
 
 
+def _extract_text_parts(value: object) -> list[str]:
+    if isinstance(value, str):
+        text = value.strip()
+        return [text] if text else []
+
+    if not isinstance(value, list):
+        return []
+
+    parts: list[str] = []
+    for item in value:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                parts.append(text)
+            continue
+
+        if not isinstance(item, dict):
+            continue
+
+        text_value = item.get("text")
+        if isinstance(text_value, str) and text_value.strip():
+            parts.append(text_value.strip())
+
+    return parts
+
+
+def _extract_chat_completion_answer(message: object) -> str:
+    if not isinstance(message, dict):
+        return ""
+
+    content_parts = _extract_text_parts(message.get("content"))
+    if content_parts:
+        return "\n".join(content_parts)
+
+    reasoning_parts = _extract_text_parts(message.get("reasoning_content"))
+    if reasoning_parts:
+        return "\n".join(reasoning_parts)
+
+    tool_calls = message.get("tool_calls")
+    if isinstance(tool_calls, list) and tool_calls:
+        return "模型返回了工具调用结果，但当前客户端还没有可展示的文本内容。"
+
+    return ""
+
+
 def _build_usage(
     prompt_tokens: int | None,
     completion_tokens: int | None,
@@ -127,7 +172,7 @@ class OpenAiLlmClient(BaseLlmClient):
             choices = response.get("choices", [])
             first_choice = choices[0] if isinstance(choices, list) and choices else {}
             message = first_choice.get("message", {}) if isinstance(first_choice, dict) else {}
-            answer = str(message.get("content", "")).strip()
+            answer = _extract_chat_completion_answer(message)
             usage_payload = response.get("usage", {})
             usage = _build_usage(
                 prompt_tokens=usage_payload.get("prompt_tokens") if isinstance(usage_payload, dict) else 0,
@@ -136,7 +181,7 @@ class OpenAiLlmClient(BaseLlmClient):
             )
             return LlmResult(
                 model=str(response.get("model", self.model)),
-                answer=answer or "The model returned an empty response.",
+                answer=answer or "模型暂时没有返回可展示的文本内容。",
                 usage=usage,
                 finishReason=str(first_choice.get("finish_reason", "stop")) if isinstance(first_choice, dict) else "stop",
             )
@@ -172,7 +217,7 @@ class OpenAiLlmClient(BaseLlmClient):
         )
         return LlmResult(
             model=str(response.get("model", self.model)),
-            answer=answer or "The model returned an empty response.",
+            answer=answer or "模型暂时没有返回可展示的文本内容。",
             usage=usage,
             finishReason=str(response.get("status", "completed")),
         )
@@ -225,13 +270,13 @@ class AnthropicLlmClient(BaseLlmClient):
         )
         return LlmResult(
             model=str(response.get("model", self.model)),
-            answer="\n".join(part for part in answer_parts if part) or "The model returned an empty response.",
+            answer="\n".join(part for part in answer_parts if part) or "模型暂时没有返回可展示的文本内容。",
             usage=usage,
             finishReason=str(response.get("stop_reason", "end_turn")),
         )
 
 
-def create_llm_client() -> BaseLlmClient:
+def create_llm_client(model_override: str | None = None) -> BaseLlmClient:
     provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
 
     if provider == "openai":
@@ -242,7 +287,7 @@ def create_llm_client() -> BaseLlmClient:
             api_key=api_key,
             base_url=get_setting("OPENAI_BASE_URL", "https://api.openai.com/v1")
             or "https://api.openai.com/v1",
-            model=get_setting("OPENAI_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini",
+            model=model_override or get_setting("OPENAI_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini",
             api_format=get_setting("OPENAI_API_FORMAT", "responses") or "responses",
         )
 
@@ -254,7 +299,7 @@ def create_llm_client() -> BaseLlmClient:
             api_key=api_key,
             base_url=get_setting("ANTHROPIC_BASE_URL", "https://api.anthropic.com/v1")
             or "https://api.anthropic.com/v1",
-            model=get_setting("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest")
+            model=model_override or get_setting("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest")
             or "claude-3-5-sonnet-latest",
             version=get_setting("ANTHROPIC_VERSION", "2023-06-01") or "2023-06-01",
         )
@@ -264,4 +309,4 @@ def create_llm_client() -> BaseLlmClient:
             "Unsupported LLM_PROVIDER. Expected one of: stub, openai, anthropic."
         )
 
-    return StubLlmClient(model=get_setting("LLM_MODEL", "stub-advisor-v1") or "stub-advisor-v1")
+    return StubLlmClient(model=model_override or get_setting("LLM_MODEL", "stub-advisor-v1") or "stub-advisor-v1")

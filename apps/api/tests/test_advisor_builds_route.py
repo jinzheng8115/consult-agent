@@ -1,0 +1,162 @@
+import shutil
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.advisor_builds import service as advisor_build_service
+from app.advisor_builds.schemas import AdvisorBuildCreateRequest, AdvisorBuildValidation
+from app.main import app
+from app.personas.service import refresh_personas
+
+
+client = TestClient(app)
+
+
+def _clean_build_artifacts(build_id: str | None, slug: str | None) -> None:
+    if build_id:
+        shutil.rmtree(advisor_build_service.RUNTIME_DIR / build_id, ignore_errors=True)
+    if slug:
+        shutil.rmtree(
+            advisor_build_service.CUSTOM_EXAMPLES_DIR / f"{slug}-perspective",
+            ignore_errors=True,
+        )
+    refresh_personas()
+
+
+def test_advisor_build_route_requires_feature_flag(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "false")
+
+    response = client.post(
+        "/api/advisor-builds",
+        json={"name": "测试顾问", "focus": "产品判断"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_advisor_build_can_generate_and_publish(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    try:
+        create_response = client.post(
+            "/api/advisor-builds",
+            json={
+                "name": "Test Advisor",
+                "focus": "产品判断",
+                "use_case": "帮助用户做取舍",
+                "notes": "回答要短，直接给下一步。",
+            },
+        )
+
+        assert create_response.status_code == 200
+        created = create_response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status_response = client.get(f"/api/advisor-builds/{build_id}")
+        assert status_response.status_code == 200
+        status = status_response.json()
+        assert status["status"] == "needs_review"
+        assert status["validation"]["ok"] is True
+        assert "SKILL.md" not in status["profile_preview"]["routerSummary"]
+        assert "不代表本人" in status["artifact_preview"]
+
+        publish_response = client.post(f"/api/advisor-builds/{build_id}/publish")
+        assert publish_response.status_code == 200
+        published = publish_response.json()
+        assert published["slug"] == slug
+        assert Path(advisor_build_service.CUSTOM_EXAMPLES_DIR / f"{slug}-perspective" / "SKILL.md").exists()
+
+        second_publish_response = client.post(f"/api/advisor-builds/{build_id}/publish")
+        assert second_publish_response.status_code == 200
+        assert second_publish_response.json()["slug"] == slug
+
+        persona_response = client.get(f"/api/personas/{slug}")
+        assert persona_response.status_code == 200
+        assert persona_response.json()["slug"] == slug
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_advisor_build_uses_deterministic_slug_for_chinese_names():
+    first_slug = advisor_build_service._slugify("张三顾问")
+    second_slug = advisor_build_service._slugify("张三顾问")
+
+    assert first_slug == second_slug
+    assert first_slug.startswith("advisor-")
+    assert first_slug.replace("-", "").isascii()
+
+
+def test_advisor_build_recovery_runs_pending_jobs(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    try:
+        created = advisor_build_service.create_advisor_build(
+            AdvisorBuildCreateRequest(
+                name="Recovery Advisor",
+                focus="恢复测试",
+            )
+        )
+        build_id = created.id
+        slug = created.slug
+
+        recovered = advisor_build_service.recover_pending_advisor_builds(run_inline=True)
+        status = advisor_build_service.get_advisor_build(build_id)
+
+        assert recovered >= 1
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.validation is not None
+        assert status.validation.ok is True
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_skill_validation_rejects_mismatched_frontmatter_name():
+    markdown = """---
+name: wrong-perspective
+description: |
+  测试顾问。
+---
+
+# Test Advisor · 思维操作系统
+
+## 诚实边界
+
+此 Skill 基于公开资料/用户输入生成，不代表本人观点。
+"""
+    validation = advisor_build_service._validate_skill(
+        markdown,
+        {
+            "routerSummary": "测试",
+            "expertise": ["测试"],
+            "exampleQuestions": ["怎么测试？"],
+        },
+        slug="test-advisor",
+    )
+
+    assert validation.ok is False
+    assert "frontmatter name 必须是 test-advisor-perspective。" in validation.errors
+
+
+def test_repair_fallback_preserves_job_slug(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+
+    repaired = advisor_build_service._repair_skill_markdown(
+        slug="stable-slug",
+        skill_markdown="bad",
+        validation=AdvisorBuildValidation(ok=False, errors=["bad"]),
+        request_payload={"name": "中文顾问"},
+        profile={
+            "routerSummary": "测试",
+            "expertise": ["测试"],
+            "exampleQuestions": ["怎么测试？"],
+        },
+    )
+
+    assert "name: stable-slug-perspective" in repaired

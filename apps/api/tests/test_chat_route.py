@@ -1,7 +1,9 @@
 import os
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app.advisor_router.schemas import RoutingDecision
 from app.main import app
 
 
@@ -34,6 +36,9 @@ def test_chat_route_returns_framework_payload():
         "completionTokens": 0,
         "totalTokens": 0,
     }
+    assert response.json()["activePersonaSlug"] == "feynman"
+    assert response.json()["personaSwitched"] is False
+    assert response.json()["suggestedPersonaSlug"] is None
 
 
 def test_chat_route_returns_retrieval_payload_for_fact_question():
@@ -60,6 +65,7 @@ def test_chat_route_returns_retrieval_payload_for_fact_question():
         "completionTokens": 0,
         "totalTokens": 0,
     }
+    assert response.json()["activePersonaSlug"] == "feynman"
 
 
 def test_chat_route_returns_retrieval_payload_for_mixed_question():
@@ -86,6 +92,7 @@ def test_chat_route_returns_retrieval_payload_for_mixed_question():
         "completionTokens": 0,
         "totalTokens": 0,
     }
+    assert response.json()["activePersonaSlug"] == "feynman"
 
 
 def test_chat_route_rejects_empty_persona_slugs():
@@ -114,3 +121,264 @@ def test_chat_route_allows_browser_cors_preflight():
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert "POST" in response.headers["access-control-allow-methods"]
+
+
+def test_chat_route_allows_lan_cors_preflight():
+    response = client.options(
+        "/api/chat",
+        headers={
+            "Origin": "http://192.168.1.23:3000",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://192.168.1.23:3000"
+    assert "POST" in response.headers["access-control-allow-methods"]
+
+
+def test_chat_route_surfaces_upstream_llm_errors():
+    _force_stub_provider()
+    with patch(
+        "app.chat.router.generate_advisor_answer",
+        side_effect=ValueError("LLM provider request failed with status 404"),
+    ):
+        response = client.post(
+            "/api/chat",
+            json={
+                "mode": "single_persona",
+                "question": "请给我一句建议",
+                "personaSlugs": ["paul-graham"],
+            },
+        )
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": "LLM provider request failed with status 404"
+    }
+
+
+def test_chat_route_generates_follow_up_suggestions_with_llm():
+    _force_stub_provider()
+    with patch(
+        "app.chat.router.generate_follow_up_suggestions",
+        return_value=[
+            "你能帮我把这个 AI 硬件原型拆成 3 个验证步骤吗？",
+            "这件事最应该先验证用户场景还是技术可行性？",
+        ],
+    ) as generator_mock:
+        response = client.post(
+            "/api/chat/follow-ups",
+            json={
+                "question": "我想做一个 AI 硬件原型",
+                "advisorName": "Andrej Karpathy 思维操作系统",
+                "advisorSummary": "适合帮你把 AI 产品想法拆成可验证原型。",
+                "messages": [
+                    {"role": "user", "text": "我想做一个 AI 硬件原型"},
+                    {"role": "advisor", "text": "先动手构建一个最小可行的原型。"},
+                ],
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "suggestions": [
+            "你能帮我把这个 AI 硬件原型拆成 3 个验证步骤吗？",
+            "这件事最应该先验证用户场景还是技术可行性？",
+        ]
+    }
+    generator_mock.assert_called_once()
+    assert generator_mock.call_args.kwargs["question"] == "我想做一个 AI 硬件原型"
+    assert generator_mock.call_args.kwargs["advisor_name"] == "Andrej Karpathy 思维操作系统"
+
+
+def test_chat_route_can_switch_persona_for_adaptive_session():
+    _force_stub_provider()
+    response = client.post(
+        "/api/chat",
+        json={
+            "mode": "single_persona",
+            "question": "我该不该换工作，长期方向怎么选？",
+            "personaSlugs": ["steve-jobs"],
+            "sessionContext": {
+                "routeMode": "adaptive",
+                "currentPersonaSlug": "steve-jobs",
+                "initialPersonaSlug": "steve-jobs",
+                "switchCount": 0,
+                "messages": [
+                    {"role": "user", "text": "我该不该换工作，长期方向怎么选？"},
+                ],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["activePersonaSlug"] == "naval"
+    assert response.json()["personaSwitched"] is True
+    assert response.json()["switchReason"]
+
+
+def test_chat_route_can_suggest_persona_for_locked_session():
+    _force_stub_provider()
+    response = client.post(
+        "/api/chat",
+        json={
+            "mode": "single_persona",
+            "question": "我该不该换工作，长期方向怎么选？",
+            "personaSlugs": ["steve-jobs"],
+            "sessionContext": {
+                "routeMode": "locked",
+                "currentPersonaSlug": "steve-jobs",
+                "initialPersonaSlug": "steve-jobs",
+                "switchCount": 0,
+                "messages": [
+                    {"role": "user", "text": "我该不该换工作，长期方向怎么选？"},
+                ],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["activePersonaSlug"] == "steve-jobs"
+    assert response.json()["personaSwitched"] is False
+    assert response.json()["suggestedPersonaSlug"] == "naval"
+    assert response.json()["suggestionReason"]
+
+
+def test_chat_route_uses_route_advisor_auto_switch_decision():
+    _force_stub_provider()
+    with patch(
+        "app.chat.router.route_advisor",
+        return_value=RoutingDecision(
+            recommendedMode="single",
+            primaryAdvisorSlug="naval",
+            backupAdvisorSlugs=[],
+            confidence=0.93,
+            intent="career",
+            reason="这个问题更偏向长期职业选择，我帮你切到 Naval Ravikant 接着回答。",
+            shouldSwitch=True,
+            switchType="auto",
+        ),
+    ) as route_advisor_mock:
+        response = client.post(
+            "/api/chat",
+            json={
+                "mode": "single_persona",
+                "question": "我现在该不该换工作",
+                "personaSlugs": ["steve-jobs"],
+                "sessionContext": {
+                    "routeMode": "adaptive",
+                    "currentPersonaSlug": "steve-jobs",
+                    "initialPersonaSlug": "steve-jobs",
+                    "switchCount": 0,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "text": "我现在该不该换工作",
+                            "personaSlug": "steve-jobs",
+                            "personaName": "Steve Jobs",
+                        },
+                        {
+                            "role": "advisor",
+                            "text": "先看长期方向。",
+                            "personaSlug": "steve-jobs",
+                            "personaName": "Steve Jobs",
+                        },
+                    ],
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["activePersonaSlug"] == "naval"
+    assert response.json()["personaSwitched"] is True
+    route_kwargs = route_advisor_mock.call_args.kwargs
+    assert "steve-jobs" in route_kwargs["candidate_persona_slugs"]
+    assert "naval" in route_kwargs["candidate_persona_slugs"]
+    assert route_kwargs["messages"][0].role == "user"
+    assert route_kwargs["messages"][0].text == "我现在该不该换工作"
+    assert route_kwargs["messages"][0].personaSlug == "steve-jobs"
+    assert route_kwargs["messages"][0].personaName == "Steve Jobs"
+    assert route_kwargs["messages"][1].role == "advisor"
+    assert route_kwargs["messages"][1].text == "先看长期方向。"
+    assert route_kwargs["messages"][1].personaSlug == "steve-jobs"
+    assert route_kwargs["messages"][1].personaName == "Steve Jobs"
+
+
+def test_chat_route_stays_on_current_persona_when_route_advisor_keeps_primary():
+    _force_stub_provider()
+    with patch(
+        "app.chat.router.route_advisor",
+        return_value=RoutingDecision(
+            recommendedMode="single",
+            primaryAdvisorSlug="steve-jobs",
+            backupAdvisorSlugs=[],
+            confidence=0.84,
+            intent="product",
+            reason="当前顾问仍然适合回答。",
+            shouldSwitch=False,
+            switchType="none",
+        ),
+    ):
+        response = client.post(
+            "/api/chat",
+            json={
+                "mode": "single_persona",
+                "question": "我现在该不该换工作",
+                "personaSlugs": ["steve-jobs"],
+                "sessionContext": {
+                    "routeMode": "adaptive",
+                    "currentPersonaSlug": "steve-jobs",
+                    "initialPersonaSlug": "steve-jobs",
+                    "switchCount": 0,
+                    "messages": [
+                        {"role": "user", "text": "我现在该不该换工作"},
+                    ],
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["activePersonaSlug"] == "steve-jobs"
+    assert response.json()["personaSwitched"] is False
+    assert response.json()["suggestedPersonaSlug"] is None
+
+
+def test_chat_route_stays_when_route_decision_does_not_allow_switch_or_suggest():
+    _force_stub_provider()
+    with patch(
+        "app.chat.router.route_advisor",
+        return_value=RoutingDecision(
+            recommendedMode="single",
+            primaryAdvisorSlug="naval",
+            backupAdvisorSlugs=[],
+            confidence=0.6,
+            intent="career",
+            reason="这个问题也许更偏长期选择，但还不应该打断当前对话。",
+            shouldSwitch=False,
+            switchType="none",
+        ),
+    ):
+        response = client.post(
+            "/api/chat",
+            json={
+                "mode": "single_persona",
+                "question": "我现在该不该换工作",
+                "personaSlugs": ["steve-jobs"],
+                "sessionContext": {
+                    "routeMode": "adaptive",
+                    "currentPersonaSlug": "steve-jobs",
+                    "initialPersonaSlug": "steve-jobs",
+                    "switchCount": 1,
+                    "messages": [
+                        {"role": "user", "text": "我现在该不该换工作"},
+                    ],
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["activePersonaSlug"] == "steve-jobs"
+    assert response.json()["personaSwitched"] is False
+    assert response.json()["suggestedPersonaSlug"] is None

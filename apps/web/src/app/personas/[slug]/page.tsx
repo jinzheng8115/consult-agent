@@ -1,6 +1,7 @@
 import React from "react";
 
 import { getPersonaBySlug } from "../../../lib/api";
+import { getAdvisorDisplayName, getAdvisorSummary } from "../../../lib/advisor-catalog";
 
 type PersonaDetailPageProps = {
   params: Promise<{
@@ -37,13 +38,18 @@ export default async function PersonaDetailPage({
   const { slug } = await params;
   const persona = await getPersonaBySlug(slug);
   const personaStyle = describePersonaStyle(persona);
+  const displayName = getAdvisorDisplayName(persona.slug, persona.name);
+  const displaySummary = getAdvisorSummary(persona.slug, persona.summary);
 
   return (
     <main className="page-shell" data-persona-detail="true">
       <section className="persona-detail-card">
         <p className="eyebrow">认识这位顾问</p>
-        <h1>{persona.name}</h1>
-        <p>{persona.summary}</p>
+        <h1 className="page-hero-title persona-hero-title">
+          <span className="page-hero-title-top">这位顾问是</span>
+          <span className="page-hero-title-bottom">{displayName}</span>
+        </h1>
+        <p className="page-hero-intro">{displaySummary}</p>
         <div className="detail-block">
           <h2>适合这样开场</h2>
           <p>你可以先聊聊眼下最难决定的一件事、你已经试过的方法，以及你希望 TA 帮你看清什么。</p>

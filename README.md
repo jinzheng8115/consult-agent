@@ -1,9 +1,9 @@
 <div align="center">
 
-# 女娲.skill
+# ai-consult agent
 
 <p align="center">
-  <img src="assets/hero.gif" alt="nuwa-skill Hero Animation" />
+  <img src="assets/hero.gif" alt="ai-consult agent Hero Animation" />
   <br/>
   <sub>动画由 <a href="https://github.com/alchaincyf/huashu-design">huashu-design</a> skill 制作</sub>
 </p>
@@ -201,9 +201,9 @@ npx skills add alchaincyf/nuwa-skill
 
 ---
 
-## V1 Advisor Chat Workspace
+## ai-consult agent Workspace
 
-这个仓库正在增量引入一个 monorepo/workspace 骨架，用来承载 V1 顾问对话应用。
+这个仓库正在增量引入一个 monorepo/workspace 骨架，用来承载 ai-consult agent 顾问对话应用。
 
 - `apps/web`: H5 前端应用
 - `apps/api`: FastAPI 后端应用
@@ -212,19 +212,27 @@ npx skills add alchaincyf/nuwa-skill
 
 ### 当前已落地能力
 
-- 首页已接入真实 persona 列表与最近会话
+- 首页已接入真实 persona 列表、最近会话与语义顾问匹配
+- 后端提供 `POST /api/router` 语义顾问路由，用于按问题匹配单个顾问或多顾问组合
+- 首页输入问题后会先自动匹配顾问，再进入单聊或多顾问咨询
 - 顾问详情页：`/personas/[slug]`
+- 顾问发现页：`/advisors`
+- 历史会话页：`/history`
 - 单顾问聊天页：`/chat`
-- 多顾问同题页：`/compare`
-- 首页输入问题后可直接带 query 跳到单聊或对比页
-- compare 页可保留问题上下文，便于继续比较不同顾问
-- compare 结果支持一键进入对应顾问单聊，并保留当前问题
+- 多顾问咨询页：`/compare`
+- 单聊页会展示路由解释、匹配顾问，并支持按会话上下文动态切换顾问或给出切换建议
+- 多顾问咨询页会展示路由解释，并可使用路由选出的顾问组继续讨论
+- 首页输入问题后会携带路由解释进入单聊或多顾问咨询
+- compare 页会按一次完整咨询保存历史，便于继续多轮追问
+- compare 结果支持一键进入对应顾问单聊；单聊页会展示该顾问在多顾问咨询中的历史回答，但不会把旧问题自动作为新一轮发送
+- LLM 返回的 Markdown 风格内容会在前端安全渲染为段落、列表和加粗重点，避免把 `**`、`-` 等源码直接展示给用户
+- 历史和进行中的会话仍然保留，可继续回看和追问
 - `/api/chat` 已接入 LLM Runtime
 - LLM provider 当前支持：
   - `stub`
   - `openai`
   - `anthropic`
-  - 其中 DeepSeek 通过 OpenAI 兼容模式接入
+  - 其中 DeepSeek 通过 OpenAI 兼容模式接入：`LLM_PROVIDER=openai`、`OPENAI_MODEL=deepseek-chat`、`OPENAI_BASE_URL=https://api.deepseek.com/v1`、`OPENAI_API_FORMAT=chat_completions`
 
 ### 本地启动
 
@@ -251,6 +259,8 @@ uvicorn app.main:app --reload --app-dir apps/api
 - `/`
 - `/chat`
 - `/compare`
+- `/advisors`
+- `/history`
 - `/personas/steve-jobs`
 
 更完整的本地运行与 LLM 配置说明见 [docs/v1-runbook.md](docs/v1-runbook.md)。
@@ -296,7 +306,7 @@ npx skills add alchaincyf/darwin-skill
 ## 仓库结构
 
 ```
-nuwa-skill/
+ai-consult-agent/
 ├── SKILL.md                      # 女娲本体
 ├── references/
 │   ├── extraction-framework.md   # 提炼方法论（想深入了解看这个）
@@ -324,11 +334,11 @@ nuwa-skill/
 
 ## 背后的故事
 
-[同事.skill](https://github.com/titanwings/colleague-skill) 最近在GitHub爆火——把离职同事蒸馏成AI Skill，几天破5000星。它证明了一件事：蒸馏一个人是完全可行的。
+[同事.skill](https://github.com/titanwings/colleague-skill) 曾在 GitHub 爆火——把离职同事蒸馏成 AI Skill，几天破 5000 星。它证明了一件事：蒸馏一个人是完全可行的。
 
 既然我们有了蒸馏人的能力，为什么只蒸馏身边的同事？去蒸馏各领域最强的人。而且幸运的是，这些人通常留下了大量可以被蒸馏的材料——著作、演讲、访谈、社交媒体。这是对自己能力的极大补充。
 
-我之前就一直在做类似的事，但蒸馏的不是同事，是芒格、费曼、Naval、马斯克、塔勒布这些人。今天把方法论开源了。
+我之前就一直在做类似的事，但蒸馏的不是同事，是芒格、费曼、Naval、马斯克、塔勒布这些人。本仓库把这套方法论开源出来。
 
 女娲不复制人。它提取认知操作系统。
 

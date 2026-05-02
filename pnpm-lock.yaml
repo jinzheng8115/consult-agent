@@ -10,7 +10,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@nuwa/shared':
+      '@ai-consult/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       next:

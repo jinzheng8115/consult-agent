@@ -17,6 +17,7 @@ export function PersonaCard({
         <p className="persona-kicker">顾问</p>
         <h3>{name}</h3>
         <p>{summary}</p>
+        <span className="persona-card-cta">看看这位顾问怎么想</span>
       </a>
     </article>
   );

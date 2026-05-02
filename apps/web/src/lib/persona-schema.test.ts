@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PersonaProfile } from "@nuwa/shared";
+import type { PersonaProfile } from "@ai-consult/shared";
 
 describe("PersonaProfile", () => {
   it("accepts required fields", () => {

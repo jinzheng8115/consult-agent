@@ -3,8 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   FALLBACK_PERSONAS,
   buildChatPayload,
+  createAdvisorBuild,
+  getApiBaseUrl,
   getPersonaBySlug,
+  publishAdvisorBuild,
   requestAdvisorAnswer,
+  requestFollowUpSuggestions,
+  requestAdvisorRouting,
 } from "./api";
 
 afterEach(() => {
@@ -14,6 +19,17 @@ afterEach(() => {
 });
 
 describe("buildChatPayload", () => {
+  it("derives the API base from the browser host for LAN access", () => {
+    vi.stubGlobal("window", {
+      location: {
+        protocol: "http:",
+        hostname: "192.168.1.23",
+      },
+    });
+
+    expect(getApiBaseUrl()).toBe("http://192.168.1.23:8000");
+  });
+
   it("creates a single persona payload", () => {
     expect(
       buildChatPayload({
@@ -71,5 +87,122 @@ describe("buildChatPayload", () => {
     ).resolves.toMatchObject({
       model: "fallback-web-client",
     });
+  });
+
+  it("requests semantic advisor routing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          recommendedMode: "single",
+          primaryAdvisorSlug: "naval",
+          backupAdvisorSlugs: ["paul-graham"],
+          confidence: 0.91,
+          intent: "career_choice",
+          reason: "这个问题更像长期选择，需要先看清自由度和复利。",
+          shouldSwitch: false,
+          switchType: "none",
+          candidates: [],
+        }),
+      }),
+    );
+
+    await expect(
+      requestAdvisorRouting({
+        question: "我该不该换工作？",
+        mode: "single",
+      }),
+    ).resolves.toMatchObject({
+      primaryAdvisorSlug: "naval",
+      reason: expect.stringContaining("长期选择"),
+    });
+  });
+
+  it("requests LLM follow-up suggestions", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        suggestions: [
+          "先验证哪个用户场景？",
+          "原型第一版该砍掉什么？",
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      requestFollowUpSuggestions({
+        question: "我想做一个 AI 硬件原型",
+        advisorName: "Andrej Karpathy 思维操作系统",
+        advisorSummary: "适合把 AI 想法拆成原型。",
+        messages: [
+          { role: "user", text: "我想做一个 AI 硬件原型" },
+          { role: "advisor", text: "先做最小原型。" },
+        ],
+      }),
+    ).resolves.toEqual([
+      "先验证哪个用户场景？",
+      "原型第一版该砍掉什么？",
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/chat/follow-ups"),
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining("我想做一个 AI 硬件原型"),
+      }),
+    );
+  });
+
+  it("creates and publishes advisor builds", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_123",
+          status: "queued",
+          slug: "test-advisor",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          slug: "test-advisor",
+          detail_url: "/personas/test-advisor",
+          source_path: "examples/custom/test-advisor-perspective/SKILL.md",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      createAdvisorBuild({
+        name: "Test Advisor",
+        focus: "产品判断",
+        reference_urls: ["https://example.com"],
+      }),
+    ).resolves.toMatchObject({
+      id: "ab_123",
+      slug: "test-advisor",
+    });
+    await expect(publishAdvisorBuild("ab_123")).resolves.toMatchObject({
+      detail_url: "/personas/test-advisor",
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/api/advisor-builds"),
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining("Test Advisor"),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/api/advisor-builds/ab_123/publish"),
+      expect.objectContaining({
+        method: "POST",
+      }),
+    );
   });
 });

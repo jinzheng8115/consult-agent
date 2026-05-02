@@ -14,20 +14,20 @@
 - 用开源 Agent Runtime 承载 huashu-nuwa 的工作流，而不是依赖 Claude Code。
 - 支持用户输入人物、主题、用途和补充资料，生成可预览、可发布的顾问 Skill。
 - 生成后的顾问进入现有 `examples/*/SKILL.md` 读取链路，被顾问列表、单聊、多顾问咨询和路由系统识别。
-- 第一阶段先实现可运行 MVP，第二阶段再增强深度调研、上传资料和多 Agent 并行。
+- 一次性交付完整可用版本：包含任务系统、Agent Runtime、工具注册、资料抽取、生成、校验、预览、发布和现有对话链路集成。
 
 ## 非目标
 
-- 第一阶段不做账号系统、权限分层、团队协作或顾问市场。
-- 第一阶段不做复杂文件上传和对象存储。
-- 第一阶段不要求完整复刻女娲 6 个调研 Agent 的全部联网深度能力。
-- 第一阶段不把 Claude Code 作为生产依赖。
+- 不做账号系统、权限分层、团队协作或顾问市场。
+- 不做公开/私有顾问治理和审核流，仅保留本地创建、发布和防覆盖边界。
+- 不做复杂对象存储；本地文件持久化即可，但接口边界为后续接入对象存储预留。
+- 不把 Claude Code 作为生产依赖；Claude Code Skill 工作流只作为产品和提示词设计参考。
 
 ## 推荐路线
 
 采用“LangGraph 风格工作流 + 后端 Tool Registry + LLM Gateway”的产品化路线。
 
-如果项目暂时不想引入 LangGraph 依赖，第一版可以先用轻量 Python 状态机实现同样接口；但模块边界必须按 Agent Runtime 设计，后续可以平滑替换为 LangGraph。
+为了降低当前项目引入成本，实际落地先使用轻量 Python Agent Runtime 实现 LangGraph 风格的节点、状态、事件和工具调用接口；模块边界保持清晰，后续如需更强恢复、并行和可观测性，可以平滑替换为 LangGraph、PydanticAI、OpenAI Agents SDK 或 CrewAI 等开源/开放运行时。
 
 ## 总体架构
 
@@ -41,7 +41,6 @@ flowchart TD
   WF --> PC[Prompt Compiler]
   WF --> LLM[LLM Gateway]
   WF --> T[Tool Registry]
-  T --> Search[Search Tool]
   T --> Fetch[URL Fetch Tool]
   T --> Files[Workspace File Tool]
   T --> Validate[Skill Validator]
@@ -65,13 +64,13 @@ flowchart TD
 - `GET /api/advisor-builds/{job_id}/events`
 - `POST /api/advisor-builds/{job_id}/publish`
 
-第一阶段可以先不实现 SSE，使用轮询查询状态。
+状态查询先支持轮询，事件接口返回任务事件列表；如前端需要更自然的生成进度，可在同一接口模型下增加 SSE，不影响业务结构。
 
 ### 2. Job Service
 
-负责保存任务状态和阶段结果。
+负责保存任务状态和步骤结果。
 
-第一阶段可使用本地 JSON 文件或内存加文件持久化：
+使用本地 JSON 文件持久化，避免服务重启后任务丢失：
 
 ```text
 runtime/advisor-builds/<job_id>/job.json
@@ -90,21 +89,18 @@ runtime/advisor-builds/<job_id>/artifacts/
 
 负责执行多步骤工作流。
 
-第一阶段工作流：
+完整工作流：
 
 1. `intake`：整理用户输入，判断人物顾问或主题顾问。
-2. `outline`：生成顾问画像大纲。
-3. `synthesize_skill`：按 `references/skill-template.md` 生成 `SKILL.md` 草稿。
-4. `validate`：校验 frontmatter、description、标题、诚实边界、结构完整性。
-5. `ready_for_review`：把结果交给前端预览。
-
-第二阶段扩展：
-
-1. `research_plan`
-2. `parallel_research`
-3. `source_extract`
-4. `six_dimension_synthesis`
-5. `quality_review`
+2. `research_plan`：基于人物/主题/用途生成调研计划。
+3. `source_collect`：处理用户提供的参考链接，按白名单工具抓取可访问文本。
+4. `source_extract`：提炼人物观点、方法论、表达风格、边界和适用场景。
+5. `six_dimension_synthesis`：复用 huashu-nuwa 的六维顾问建模思想，生成稳定顾问画像。
+6. `profile_generate`：生成 `profile.json`，为语义路由、顾问卡片和推荐问题提供结构化元数据。
+7. `synthesize_skill`：按 `references/skill-template.md` 生成 `SKILL.md` 草稿。
+8. `validate`：校验 frontmatter、description、标题、诚实边界、结构完整性、profile 一致性和来源记录。
+9. `repair`：校验失败时调用 LLM 进行结构修复，最多重试固定次数。
+10. `ready_for_review`：把结果交给前端预览。
 
 ### 4. Skill Registry
 
@@ -114,40 +110,39 @@ runtime/advisor-builds/<job_id>/artifacts/
 - `references/skill-template.md` 的输出结构。
 - `references/extraction-framework.md` 的质量方法论。
 
-第一阶段不需要让 LLM “自由执行”这些文档，而是由后端把关键约束编译进 Prompt。
+不让 LLM “自由执行”这些文档，而是由后端把关键约束编译进 Prompt，并通过 Tool Registry 提供可控的读取、写入、校验和发布动作。
 
 ### 5. Prompt Compiler
 
 负责把用户输入、模板、质量规则和输出约束编译为 LLM messages。
 
-第一阶段需要 3 类 prompt：
+需要 6 类 prompt：
 
 - 需求整理 prompt
+- 调研计划 prompt
+- 资料抽取 prompt
 - 顾问 Skill 生成 prompt
 - 结构校验/修复 prompt
+- 路由 profile 生成 prompt
 
 要求输出尽量结构化，避免模型生成不可解析内容。
 
 ### 6. Tool Registry
 
-第一阶段工具：
+工具：
 
 - `write_artifact(path, content)`：只允许写任务 workspace。
 - `read_template(name)`：读取白名单模板。
 - `validate_skill_markdown(content)`：结构校验。
 - `publish_persona(job_id, slug)`：发布到允许目录。
-
-第二阶段工具：
-
-- Web Search
-- URL Fetch
-- 文档解析
-- 字幕处理
-- 引用来源归档
+- `fetch_url(url)`：抓取用户提供的参考链接，失败时记录原因并继续。
+- `extract_text(source)`：从网页或纯文本资料中抽取可用内容。
+- `write_source_record(source, summary)`：保存来源摘要和引用记录。
+- `validate_profile_json(content)`：校验路由 metadata。
 
 ### 7. Artifact Store
 
-第一阶段保存：
+保存：
 
 ```text
 runtime/advisor-builds/<job_id>/
@@ -155,16 +150,12 @@ runtime/advisor-builds/<job_id>/
 ├── artifacts/
 │   ├── SKILL.md
 │   ├── profile.json
-│   └── validation.json
+│   ├── validation.json
+│   └── research-summary.md
+├── sources/
+│   └── sources.json
 └── logs/
     └── events.jsonl
-```
-
-第二阶段增加：
-
-```text
-references/research/
-sources/
 ```
 
 ### 8. Persona Publisher
@@ -208,7 +199,7 @@ examples/**/SKILL.md
 
 任务页展示：
 
-- 当前阶段
+- 当前步骤
 - 生成中的日志
 - 生成结果预览
 - 校验结果
@@ -222,7 +213,7 @@ examples/**/SKILL.md
 
 ## 后端数据模型
 
-第一阶段 Pydantic 模型：
+Pydantic 模型：
 
 ```python
 class AdvisorBuildCreateRequest(BaseModel):
@@ -231,7 +222,6 @@ class AdvisorBuildCreateRequest(BaseModel):
     use_case: str | None = None
     notes: str | None = None
     reference_urls: list[str] = []
-    mode: Literal["quick", "deep"] = "quick"
 
 class AdvisorBuildStatus(BaseModel):
     id: str
@@ -241,6 +231,8 @@ class AdvisorBuildStatus(BaseModel):
     current_step: str
     error: str | None = None
     artifact_preview: str | None = None
+    profile_preview: dict[str, object] | None = None
+    sources: list[dict[str, str]] = []
     validation: dict[str, object] | None = None
 ```
 
@@ -253,7 +245,7 @@ class AdvisorBuildStatus(BaseModel):
 - 用户输入不得直接拼入 shell 命令。
 - 发布前必须通过结构校验。
 - 生成内容必须包含“基于公开资料/用户输入生成，不代表本人”的边界说明。
-- 深度联网调研阶段需要来源记录，不能只输出无来源结论。
+- 联网资料抽取必须保存来源记录；如果来源不可访问，任务仍可基于用户输入继续，但预览中要明确资料不足。
 
 ## 与现有系统的集成点
 
@@ -273,9 +265,7 @@ def refresh_personas() -> None:
 
 ### Advisor Router
 
-第一阶段新顾问没有手写 `PROFILE_OVERRIDES` 时，使用 `SKILL.md` description 和生成的 `profile.json` 作为 fallback router summary。
-
-第二阶段在发布时生成：
+新顾问发布时必须生成 `profile.json`，供路由和前端展示读取：
 
 ```json
 {
@@ -287,35 +277,33 @@ def refresh_personas() -> None:
 
 ### Web Advisor Catalog
 
-如果没有 `ADVISOR_PERSONA_COPY`，前端应使用后端返回的 name/summary fallback。后续可以给自建顾问增加分类选择。
+如果没有 `ADVISOR_PERSONA_COPY`，前端应使用后端返回的 name/summary/profile fallback。自建顾问默认进入“自建顾问”分类，并可以参与“查看全部顾问”、手动多选和语义路由。
 
-## 分阶段实施
+## 一次性交付范围
 
-### Phase 1：Quick Build MVP
+本需求按一个完整交付阶段实现，不再拆成两期。工程执行可以拆任务，但上线口径是一版完成：
 
-- 后端同步或短任务生成顾问 Skill 草稿。
-- 前端创建页、状态页、预览、发布。
-- 发布后进入顾问列表并可聊天。
-- 不做联网深度调研。
+- 后端新增 `advisor_builds` 模块，包含 API、Pydantic schema、Job Service、Artifact Store、Agent Runtime、Tool Registry、Prompt Compiler、Validator 和 Publisher。
+- 顾问生成任务异步执行，状态可查询，事件可展示。
+- 支持参考 URL 抽取、来源记录、研究摘要、`SKILL.md`、`profile.json` 和校验结果生成。
+- 发布到 `examples/custom/<slug>-perspective/`，并刷新 Persona 缓存。
+- `Persona Service` 支持递归读取 `examples/**/SKILL.md`，并识别自建顾问 profile。
+- `Advisor Router` 使用自建顾问 `profile.json` 作为语义路由候选信息。
+- 前端新增创建页、任务进度页、预览页和发布动作。
+- 发布成功后，新顾问可进入详情页、单聊、多顾问咨询、手动多选和首页推荐链路。
+- 文档补充运行方式、环境变量、目录边界、失败恢复和 smoke checks。
 
-### Phase 2：Agent Runtime 正式化
+## 后续增强
 
-- 引入 LangGraph 或等价状态机。
-- 每个 workflow step 有输入、输出、重试和日志。
-- 支持任务恢复和失败重跑。
-
-### Phase 3：Deep Build
-
-- 支持搜索、URL 抽取、上传资料。
-- 复刻女娲 6 个调研维度。
-- 生成 `references/research/*.md`。
-
-### Phase 4：版本与治理
+这些不进入本次交付，但接口设计不阻断：
 
 - 顾问版本管理。
 - 编辑后再发布。
 - 用户私有顾问和公开顾问区分。
-- 审核和删除能力。
+- 审核、归档和删除能力。
+- 文件上传、PDF/音视频/字幕解析。
+- 更完整的 Web Search 和多 Agent 并行调研。
+- 替换为 LangGraph、PydanticAI、OpenAI Agents SDK 或 CrewAI 等正式运行时。
 
 ## 测试计划
 
@@ -346,7 +334,7 @@ def refresh_personas() -> None:
 ## 自检结论
 
 - 本设计不再绑定 Claude Code，符合“LLM provider + tool calling + Agent Runtime + Skill Registry”的方向。
-- 第一阶段范围足够小，可以在当前 FastAPI + Next.js 架构中落地。
-- LangGraph 是推荐运行时，但接口设计不强绑定某个框架，允许先用轻量状态机实现。
+- 交付口径已从“两阶段”合并为“一次性交付”，避免先做半套再返工。
+- Runtime 接口设计不强绑定某个框架，允许先用轻量状态机实现，后续平滑替换为更完整的开源 Agent Runtime。
 - 写文件能力有明确目录边界和发布校验。
 - 新顾问最终进入现有 persona/chat/compare 链路，不需要重写对话系统。

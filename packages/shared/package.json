@@ -1,5 +1,5 @@
 {
-  "name": "@nuwa/shared",
+  "name": "@ai-consult/shared",
   "private": true,
   "types": "./src/index.ts"
 }
