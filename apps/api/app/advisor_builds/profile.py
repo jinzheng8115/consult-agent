@@ -35,6 +35,8 @@ def fallback_profile(request_payload: dict[str, object]) -> dict[str, object]:
     focus = str(request_payload.get("focus") or "问题分析、决策建议和行动拆解")
     use_case = str(request_payload.get("use_case") or "帮助用户把问题想清楚并形成下一步行动")
     categories = clean_string_list(request_payload.get("categories"), limit=5)
+    if not categories:
+        categories = ["更多视角"]
     best_for = clean_string_list(request_payload.get("best_for"), limit=8)
     if not best_for:
         best_for = clean_string_list(

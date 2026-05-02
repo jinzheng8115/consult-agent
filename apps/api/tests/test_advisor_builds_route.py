@@ -157,6 +157,7 @@ def test_profile_helpers_accept_strings_and_expand_best_for_fallback():
         "帮助用户拆解问题",
         "Sparse Advisor相关问题分析",
     ]
+    assert profile["categories"] == ["更多视角"]
 
 
 def test_advisor_build_uses_deterministic_slug_for_chinese_names():
