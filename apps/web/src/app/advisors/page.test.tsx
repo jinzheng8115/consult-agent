@@ -21,6 +21,14 @@ vi.mock("../../lib/api", () => ({
       summary: "更适合陪你拆创业问题、识别模式并回到真实建设现场。",
     },
     {
+      name: "增长顾问",
+      slug: "ai-growth-advisor",
+      summary: "帮你拆解 AI 产品增长、留存和转化问题。",
+      profile: {
+        categories: ["增长"],
+      },
+    },
+    {
       name: "Andrej Karpathy",
       slug: "andrej-karpathy",
       summary: "更适合分析 AI、编程、模型、技术判断与学习路线。",
@@ -97,7 +105,10 @@ describe("AdvisorsPage", () => {
     expect(
       screen.getByRole("button", { name: "查看全部" }).getAttribute("aria-pressed"),
     ).toBe("true");
-    expect(screen.getByText("当前显示全部 8 位顾问")).toBeTruthy();
+    expect(screen.getByText("当前显示全部 9 位顾问")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "查看顾问 增长顾问" }).getAttribute("href"),
+    ).toBe("/personas/ai-growth-advisor");
     expect(
       screen.getByRole("link", { name: "查看顾问 张一鸣（Zhang Yiming）" }),
     ).toBeTruthy();

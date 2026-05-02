@@ -32,6 +32,11 @@ function describePersonaStyle(persona: {
   );
 }
 
+function profileList(profile: Record<string, unknown> | null | undefined, key: string) {
+  const value = profile?.[key];
+  return Array.isArray(value) ? value.map(String).filter(Boolean) : [];
+}
+
 export default async function PersonaDetailPage({
   params,
 }: PersonaDetailPageProps) {
@@ -40,6 +45,11 @@ export default async function PersonaDetailPage({
   const personaStyle = describePersonaStyle(persona);
   const displayName = getAdvisorDisplayName(persona.slug, persona.name);
   const displaySummary = getAdvisorSummary(persona.slug, persona.summary);
+  const profile = persona.profile as Record<string, unknown> | null | undefined;
+  const categories = profileList(profile, "categories");
+  const bestFor = profileList(profile, "bestFor");
+  const notBestFor = profileList(profile, "notBestFor");
+  const conversationStarters = profileList(profile, "conversationStarters");
 
   return (
     <main className="page-shell" data-persona-detail="true">
@@ -50,10 +60,50 @@ export default async function PersonaDetailPage({
           <span className="page-hero-title-bottom">{displayName}</span>
         </h1>
         <p className="page-hero-intro">{displaySummary}</p>
-        <div className="detail-block">
-          <h2>适合这样开场</h2>
-          <p>你可以先聊聊眼下最难决定的一件事、你已经试过的方法，以及你希望 TA 帮你看清什么。</p>
-        </div>
+        {categories.length > 0 ? (
+          <div className="advisor-chip-row" aria-label="顾问分类">
+            {categories.map((category) => (
+              <span className="advisor-chip" key={category}>
+                {category}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {conversationStarters.length > 0 ? (
+          <div className="detail-block">
+            <h2>可以这样开场</h2>
+            <ul>
+              {conversationStarters.map((starter) => (
+                <li key={starter}>{starter}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="detail-block">
+            <h2>适合这样开场</h2>
+            <p>你可以先聊聊眼下最难决定的一件事、你已经试过的方法，以及你希望 TA 帮你看清什么。</p>
+          </div>
+        )}
+        {bestFor.length > 0 ? (
+          <div className="detail-block">
+            <h2>适合咨询</h2>
+            <ul>
+              {bestFor.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {notBestFor.length > 0 ? (
+          <div className="detail-block">
+            <h2>不适合处理</h2>
+            <ul>
+              {notBestFor.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="detail-block">
           <h2>回答风格</h2>
           <p>{personaStyle}</p>

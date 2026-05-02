@@ -164,6 +164,21 @@ const ADVISOR_PERSONA_COPY: Record<string, AdvisorPersonaCopy> = {
   },
 };
 
+const PROFILE_CATEGORY_TO_SLUG: Record<string, string> = {
+  产品: "product-strategy",
+  增长: "startup-growth",
+  创业: "startup-growth",
+  AI: "ai-engineering",
+  工程: "ai-engineering",
+  教育: "education-planning",
+  升学: "education-planning",
+  风险: "risk-decision",
+  内容: "content-media",
+  传播: "content-media",
+  组织: "organization-management",
+  管理: "organization-management",
+};
+
 function simplifyPersonaSummary(summary: string) {
   const compact = summary.trim().replace(/\s+/g, " ");
   const sentence = compact.split(/[。；]/)[0]?.trim() ?? compact;
@@ -212,6 +227,20 @@ export function getAdvisorSummary(slug: string, fallbackSummary: string) {
   return copy?.summary ?? simplifyPersonaSummary(fallbackSummary);
 }
 
+function categorySlugFromProfile(persona: PersonaSummary) {
+  const profileCategories = persona.profile?.categories ?? [];
+
+  for (const category of profileCategories) {
+    const categorySlug = PROFILE_CATEGORY_TO_SLUG[category];
+
+    if (categorySlug) {
+      return categorySlug;
+    }
+  }
+
+  return "multi-angle";
+}
+
 export function buildAdvisorList(personas: PersonaSummary[]) {
   return personas.map((persona) => ({
     slug: persona.slug,
@@ -240,7 +269,7 @@ export function buildAdvisorCatalog(personas: PersonaSummary[]): {
 
   const advisors = personas.map((persona) => {
     const copy = ADVISOR_PERSONA_COPY[persona.slug];
-    const categorySlug = copy?.categorySlug ?? "multi-angle";
+    const categorySlug = copy?.categorySlug ?? categorySlugFromProfile(persona);
     const category = categoryBySlug.get(categorySlug) ?? ADVISOR_CATEGORIES[ADVISOR_CATEGORIES.length - 1];
 
     return {
