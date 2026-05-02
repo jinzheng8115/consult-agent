@@ -10,12 +10,16 @@ def clean_string_list(
     limit: int,
     item_limit: int = 80,
 ) -> list[str]:
-    if not isinstance(value, list):
+    if isinstance(value, str):
+        items = [value]
+    elif isinstance(value, list):
+        items = value
+    else:
         return []
 
     cleaned: list[str] = []
     seen: set[str] = set()
-    for item in value:
+    for item in items:
         candidate = str(item).strip()[:item_limit]
         if not candidate or candidate in seen:
             continue
@@ -33,7 +37,10 @@ def fallback_profile(request_payload: dict[str, object]) -> dict[str, object]:
     categories = clean_string_list(request_payload.get("categories"), limit=5)
     best_for = clean_string_list(request_payload.get("best_for"), limit=8)
     if not best_for:
-        best_for = clean_string_list([focus], limit=8)
+        best_for = clean_string_list(
+            [focus, use_case, f"{name}相关问题分析"],
+            limit=8,
+        )
     not_best_for = clean_string_list(request_payload.get("not_best_for"), limit=8)
     if not not_best_for:
         not_best_for = DEFAULT_NOT_BEST_FOR.copy()

@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.advisor_builds import service as advisor_build_service
+from app.advisor_builds.profile import clean_string_list, fallback_profile
 from app.advisor_builds.schemas import AdvisorBuildCreateRequest, AdvisorBuildValidation
 from app.main import app
 from app.personas.service import refresh_personas
@@ -138,6 +139,24 @@ def test_profile_quality_warnings_are_non_blocking(monkeypatch):
         assert status.profile_preview["qualityWarnings"] == status.validation.warnings
     finally:
         _clean_build_artifacts(created.id, created.slug)
+
+
+def test_profile_helpers_accept_strings_and_expand_best_for_fallback():
+    assert clean_string_list("  单项场景  ", limit=3) == ["单项场景"]
+
+    profile = fallback_profile(
+        {
+            "name": "Sparse Advisor",
+            "focus": "泛咨询",
+            "use_case": "帮助用户拆解问题",
+        }
+    )
+
+    assert profile["bestFor"] == [
+        "泛咨询",
+        "帮助用户拆解问题",
+        "Sparse Advisor相关问题分析",
+    ]
 
 
 def test_advisor_build_uses_deterministic_slug_for_chinese_names():
