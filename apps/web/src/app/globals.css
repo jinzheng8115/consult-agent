@@ -435,6 +435,51 @@ select:focus-visible {
   gap: 0.75rem;
 }
 
+.home-create-advisor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem;
+  border: 1px solid rgba(47, 122, 120, 0.12);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(239, 248, 246, 0.72)),
+    rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow);
+}
+
+.home-create-advisor h2,
+.home-create-advisor p {
+  margin: 0;
+}
+
+.home-create-advisor h2 {
+  color: var(--ink);
+  font-size: clamp(1.1rem, 4vw, 1.55rem);
+  letter-spacing: -0.03em;
+}
+
+.home-create-advisor p:not(.eyebrow) {
+  max-width: 34rem;
+  color: var(--muted);
+  line-height: 1.62;
+}
+
+.home-create-advisor-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.74rem 1rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2b726f 0%, #1f5d5b 100%);
+  color: #f7fcfb;
+  text-decoration: none;
+  box-shadow: 0 14px 24px rgba(31, 93, 91, 0.18);
+}
+
 [data-persona-card="true"] a,
 .compare-card {
   display: grid;

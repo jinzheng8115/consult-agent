@@ -84,6 +84,12 @@ describe("HomePage", () => {
     expect(screen.getByRole("link", { name: "查看全部顾问" }).getAttribute("href")).toBe(
       "/advisors",
     );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "没有合适的顾问？" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "创建自己的顾问" }).getAttribute("href"),
+    ).toBe("/advisors/new");
 
     const featuredSection = screen
       .getByRole("heading", { level: 2, name: "今天适合和谁聊聊" })

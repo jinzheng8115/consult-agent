@@ -2,6 +2,7 @@ import React from "react";
 
 import type { PersonaSummary } from "../../lib/api";
 import type { PersonaCardProps } from "../persona/persona-card";
+import { CreateAdvisorCta } from "./create-advisor-cta";
 import { HomePromptActions } from "./home-prompt-actions";
 import { HomePersonaDiscovery } from "./home-persona-discovery";
 import {
@@ -52,6 +53,7 @@ export function HomeShell({
         initialItems={featuredPersonas}
         items={allFeaturedPersonas ?? featuredPersonas}
       />
+      <CreateAdvisorCta />
       {recentSessions?.length ? (
         <RecentSessionsLive initialItems={recentSessions} />
       ) : null}
