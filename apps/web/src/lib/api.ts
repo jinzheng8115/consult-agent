@@ -62,6 +62,7 @@ export type PersonaSummary = {
   name: string;
   slug: string;
   summary: string;
+  editable?: boolean;
   profile?: EnhancedAdvisorProfile | null;
 };
 
@@ -71,6 +72,8 @@ export type PersonaDetail = PersonaSummary & {
 };
 
 export type EnhancedAdvisorProfile = {
+  name?: string;
+  summary?: string;
   routerSummary?: string;
   expertise?: string[];
   exampleQuestions?: string[];
@@ -80,6 +83,10 @@ export type EnhancedAdvisorProfile = {
   routingKeywords?: string[];
   conversationStarters?: string[];
   qualityWarnings?: string[];
+  notes?: string;
+  lifecycleState?: "active" | "archived" | string;
+  archivedAt?: string | null;
+  archivedReason?: string | null;
 };
 
 export type AdvisorBuildCreatePayload = {
@@ -99,6 +106,66 @@ export type AdvisorBuildEvent = {
   message: string;
 };
 
+export type AdvisorBuildResearchPlan = {
+  advisorType?: string;
+  slots?: string[];
+  publicWebEnabled?: boolean;
+};
+
+export type AdvisorBuildResearchScore = {
+  overallTier?: string;
+  coverageScore?: number;
+  sourceQualityScore?: number;
+  consistencyScore?: number;
+  specificityScore?: number;
+  hallucinationRisk?: number;
+  warnings?: string[];
+};
+
+export type AdvisorBuildResearchPreview = {
+  mode: string;
+  qualityTier: "strong" | "medium" | "weak";
+  sourceCount: number;
+  artifacts: string[];
+  plan?: AdvisorBuildResearchPlan | null;
+  score?: AdvisorBuildResearchScore | null;
+};
+
+export type AdvisorBuildDarwinDimension = {
+  key?: string;
+  label?: string;
+  weight?: number;
+  rawScore?: number;
+  weightedScore?: number;
+  suggestion?: string;
+};
+
+export type AdvisorBuildDarwinReport = {
+  enabled?: boolean | null;
+  threshold?: number;
+  provider?: string;
+  attempted?: boolean | null;
+  applied?: boolean | null;
+  reason?: string;
+  error?: string;
+  before?: {
+    mode?: string;
+    overallScore?: number;
+    dimensions?: AdvisorBuildDarwinDimension[];
+    weakestDimensions?: AdvisorBuildDarwinDimension[];
+  } | null;
+  after?: {
+    mode?: string;
+    overallScore?: number;
+    dimensions?: AdvisorBuildDarwinDimension[];
+    weakestDimensions?: AdvisorBuildDarwinDimension[];
+  } | null;
+  mode?: string;
+  overallScore?: number;
+  dimensions?: AdvisorBuildDarwinDimension[];
+  weakestDimensions?: AdvisorBuildDarwinDimension[];
+};
+
 export type AdvisorBuildStatus = {
   id: string;
   status: "queued" | "running" | "needs_review" | "failed" | "published";
@@ -108,6 +175,8 @@ export type AdvisorBuildStatus = {
   error: string | null;
   artifact_preview: string | null;
   profile_preview: EnhancedAdvisorProfile | null;
+  research_preview?: AdvisorBuildResearchPreview | null;
+  darwin_preview?: AdvisorBuildDarwinReport | null;
   sources: Array<{
     url: string;
     title?: string | null;
@@ -126,6 +195,21 @@ export type AdvisorBuildPublishResponse = {
   slug: string;
   detail_url: string;
   source_path: string;
+};
+
+export type AdvisorBuildCreateResponse = {
+  id: string;
+  status: AdvisorBuildStatus["status"];
+  slug: string;
+};
+
+export type PersonaPatchPayload = {
+  name?: string;
+  summary?: string;
+  categories?: string[];
+  bestFor?: string[];
+  notBestFor?: string[];
+  notes?: string;
 };
 
 export type SessionSummary = {
@@ -164,16 +248,19 @@ export const FALLBACK_PERSONAS: PersonaSummary[] = [
     name: "Steve Jobs",
     slug: "steve-jobs",
     summary: "更适合陪你打磨产品判断、品味取舍与关键战略选择。",
+    editable: false,
   },
   {
     name: "Naval Ravikant",
     slug: "naval",
     summary: "更适合陪你想清长期选择、杠杆路径与人生/事业判断。",
+    editable: false,
   },
   {
     name: "Paul Graham",
     slug: "paul-graham",
     summary: "更适合陪你拆创业问题、识别模式并回到真实建设现场。",
+    editable: false,
   },
 ];
 
@@ -236,6 +323,220 @@ async function readApiErrorMessage(response: Response, fallback: string) {
   return body;
 }
 
+function normalizeResearchPreview(value: unknown): AdvisorBuildResearchPreview | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const preview = value as Record<string, unknown>;
+  const normalizedQualityTier = normalizeTrimmedString(preview.qualityTier);
+  const qualityTier =
+    normalizedQualityTier === "strong" ||
+    normalizedQualityTier === "medium" ||
+    normalizedQualityTier === "weak"
+      ? normalizedQualityTier
+      : "weak";
+
+  return {
+    mode: normalizeTrimmedString(preview.mode) ?? "custom_or_fictional",
+    qualityTier,
+    sourceCount: normalizeNonNegativeInteger(preview.sourceCount),
+    artifacts: Array.isArray(preview.artifacts)
+      ? preview.artifacts
+          .map((item) => String(item).trim())
+          .filter(Boolean)
+      : [],
+    plan: normalizeResearchPlan(preview.plan),
+    score: normalizeResearchScore(preview.score),
+  };
+}
+
+function normalizeStringList(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normalizeTrimmedString(value: unknown) {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  return normalized || undefined;
+}
+
+function normalizeNonNegativeInteger(value: unknown) {
+  const normalized = normalizeOptionalNumber(value);
+  if (normalized === undefined || normalized <= 0) {
+    return 0;
+  }
+
+  return Math.floor(normalized);
+}
+
+function normalizeOptionalNumber(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    if (!value.trim()) {
+      return undefined;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  return undefined;
+}
+
+function normalizeResearchPlan(value: unknown): AdvisorBuildResearchPlan | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const plan = value as Record<string, unknown>;
+  const slots = normalizeStringList(plan.slots);
+  const normalizedPlan: AdvisorBuildResearchPlan = {
+    advisorType: normalizeTrimmedString(plan.advisorType),
+    slots,
+    publicWebEnabled:
+      typeof plan.publicWebEnabled === "boolean" ? plan.publicWebEnabled : undefined,
+  };
+
+  return normalizedPlan.advisorType || normalizedPlan.publicWebEnabled !== undefined || slots.length
+    ? normalizedPlan
+    : null;
+}
+
+function normalizeResearchScore(value: unknown): AdvisorBuildResearchScore | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const score = value as Record<string, unknown>;
+  const warnings = normalizeStringList(score.warnings);
+  const normalizedScore: AdvisorBuildResearchScore = {
+    overallTier: normalizeTrimmedString(score.overallTier),
+    coverageScore: normalizeOptionalNumber(score.coverageScore),
+    sourceQualityScore: normalizeOptionalNumber(score.sourceQualityScore),
+    consistencyScore: normalizeOptionalNumber(score.consistencyScore),
+    specificityScore: normalizeOptionalNumber(score.specificityScore),
+    hallucinationRisk: normalizeOptionalNumber(score.hallucinationRisk),
+    warnings,
+  };
+
+  return normalizedScore.overallTier ||
+    normalizedScore.coverageScore !== undefined ||
+    normalizedScore.sourceQualityScore !== undefined ||
+    normalizedScore.consistencyScore !== undefined ||
+    normalizedScore.specificityScore !== undefined ||
+    normalizedScore.hallucinationRisk !== undefined ||
+    warnings.length
+    ? normalizedScore
+    : null;
+}
+
+function normalizeDarwinDimension(value: unknown): AdvisorBuildDarwinDimension | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const dimension = value as Record<string, unknown>;
+  const normalized: AdvisorBuildDarwinDimension = {
+    key: normalizeTrimmedString(dimension.key) ?? undefined,
+    label: normalizeTrimmedString(dimension.label) ?? undefined,
+    weight: normalizeOptionalNumber(dimension.weight),
+    rawScore: normalizeOptionalNumber(dimension.rawScore),
+    weightedScore: normalizeOptionalNumber(dimension.weightedScore),
+    suggestion: normalizeTrimmedString(dimension.suggestion) ?? undefined,
+  };
+
+  return normalized.key || normalized.label || normalized.suggestion ||
+    normalized.weight !== undefined || normalized.rawScore !== undefined ||
+    normalized.weightedScore !== undefined
+    ? normalized
+    : null;
+}
+
+function normalizeDarwinDimensionList(value: unknown): AdvisorBuildDarwinDimension[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => normalizeDarwinDimension(item))
+    .filter((item): item is AdvisorBuildDarwinDimension => Boolean(item));
+}
+
+function normalizeDarwinSnapshot(
+  value: unknown,
+): AdvisorBuildDarwinReport["before"] | AdvisorBuildDarwinReport["after"] | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const snapshot = value as Record<string, unknown>;
+  const normalized = {
+    mode: normalizeTrimmedString(snapshot.mode) ?? undefined,
+    overallScore: normalizeOptionalNumber(snapshot.overallScore),
+    dimensions: normalizeDarwinDimensionList(snapshot.dimensions),
+    weakestDimensions: normalizeDarwinDimensionList(snapshot.weakestDimensions),
+  };
+
+  return normalized.mode || normalized.overallScore !== undefined ||
+    normalized.dimensions.length || normalized.weakestDimensions.length
+    ? normalized
+    : null;
+}
+
+function normalizeDarwinPreview(value: unknown): AdvisorBuildDarwinReport | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const report = value as Record<string, unknown>;
+  const normalized: AdvisorBuildDarwinReport = {
+    enabled: typeof report.enabled === "boolean" ? report.enabled : null,
+    threshold: normalizeOptionalNumber(report.threshold),
+    provider: normalizeTrimmedString(report.provider) ?? undefined,
+    attempted: typeof report.attempted === "boolean" ? report.attempted : null,
+    applied: typeof report.applied === "boolean" ? report.applied : null,
+    reason: normalizeTrimmedString(report.reason) ?? undefined,
+    error: normalizeTrimmedString(report.error) ?? undefined,
+    before: normalizeDarwinSnapshot(report.before),
+    after: normalizeDarwinSnapshot(report.after),
+    mode: normalizeTrimmedString(report.mode) ?? undefined,
+    overallScore: normalizeOptionalNumber(report.overallScore),
+    dimensions: normalizeDarwinDimensionList(report.dimensions),
+    weakestDimensions: normalizeDarwinDimensionList(report.weakestDimensions),
+  };
+
+  return normalized.enabled !== null || normalized.threshold !== undefined ||
+    normalized.provider || normalized.attempted !== null || normalized.applied !== null ||
+    normalized.reason || normalized.error || normalized.before || normalized.after ||
+    normalized.mode || normalized.overallScore !== undefined ||
+    normalized.dimensions?.length || normalized.weakestDimensions?.length
+    ? normalized
+    : null;
+}
+
+function normalizeAdvisorBuildStatus(
+  value: AdvisorBuildStatus,
+): AdvisorBuildStatus {
+  return {
+    ...value,
+    research_preview: normalizeResearchPreview(value.research_preview),
+    darwin_preview: normalizeDarwinPreview(value.darwin_preview),
+  };
+}
+
 export function buildChatPayload(payload: ChatPayload): ChatPayload {
   return payload;
 }
@@ -288,22 +589,46 @@ export async function listPersonas(): Promise<PersonaSummary[]> {
 }
 
 export async function getPersonaBySlug(slug: string): Promise<PersonaDetail> {
-  const response = await safeFetchJson<PersonaDetail>(`/api/personas/${slug}`);
-  if (response) {
-    return response;
-  }
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/personas/${slug}`, {
+      cache: "no-store",
+    });
 
-  const fallback = FALLBACK_PERSONAS.find((item) => item.slug === slug) ?? FALLBACK_PERSONAS[0];
-  return {
-    ...fallback,
-    skill_name: `${fallback.slug}-perspective`,
-    source_path: `examples/${fallback.slug}-perspective/SKILL.md`,
-  };
+    if (response.ok) {
+      return (await response.json()) as PersonaDetail;
+    }
+
+    const fallback = FALLBACK_PERSONAS.find((item) => item.slug === slug);
+    if (fallback) {
+      return {
+        ...fallback,
+        skill_name: `${fallback.slug}-perspective`,
+        source_path: `examples/${fallback.slug}-perspective/SKILL.md`,
+        editable: false,
+      };
+    }
+
+    throw new Error(
+      await readApiErrorMessage(response, `读取顾问详情失败：${response.status}`),
+    );
+  } catch (error) {
+    const fallback = FALLBACK_PERSONAS.find((item) => item.slug === slug);
+    if (fallback) {
+      return {
+        ...fallback,
+        skill_name: `${fallback.slug}-perspective`,
+        source_path: `examples/${fallback.slug}-perspective/SKILL.md`,
+        editable: false,
+      };
+    }
+
+    throw error instanceof Error ? error : new Error("读取顾问详情失败。");
+  }
 }
 
 export async function createAdvisorBuild(
   payload: AdvisorBuildCreatePayload,
-): Promise<{ id: string; status: AdvisorBuildStatus["status"]; slug: string }> {
+): Promise<AdvisorBuildCreateResponse> {
   const response = await fetch(`${getApiBaseUrl()}/api/advisor-builds`, {
     method: "POST",
     headers: {
@@ -318,7 +643,7 @@ export async function createAdvisorBuild(
     );
   }
 
-  return (await response.json()) as { id: string; status: AdvisorBuildStatus["status"]; slug: string };
+  return (await response.json()) as AdvisorBuildCreateResponse;
 }
 
 export async function getAdvisorBuild(buildId: string): Promise<AdvisorBuildStatus> {
@@ -330,7 +655,7 @@ export async function getAdvisorBuild(buildId: string): Promise<AdvisorBuildStat
     throw new Error(`读取顾问创建任务失败：${response.status}`);
   }
 
-  return (await response.json()) as AdvisorBuildStatus;
+  return normalizeAdvisorBuildStatus((await response.json()) as AdvisorBuildStatus);
 }
 
 export async function publishAdvisorBuild(
@@ -347,6 +672,57 @@ export async function publishAdvisorBuild(
   }
 
   return (await response.json()) as AdvisorBuildPublishResponse;
+}
+
+export async function updatePersona(
+  slug: string,
+  payload: PersonaPatchPayload,
+): Promise<PersonaDetail> {
+  const response = await fetch(`${getApiBaseUrl()}/api/personas/${slug}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `更新顾问失败：${response.status}`),
+    );
+  }
+
+  return (await response.json()) as PersonaDetail;
+}
+
+export async function rebuildPersona(
+  slug: string,
+): Promise<AdvisorBuildCreateResponse> {
+  const response = await fetch(`${getApiBaseUrl()}/api/personas/${slug}/rebuild`, {
+    method: "POST",
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `重建顾问失败：${response.status}`),
+    );
+  }
+
+  return (await response.json()) as AdvisorBuildCreateResponse;
+}
+
+export async function archivePersona(slug: string): Promise<PersonaDetail> {
+  const response = await fetch(`${getApiBaseUrl()}/api/personas/${slug}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `归档顾问失败：${response.status}`),
+    );
+  }
+
+  return (await response.json()) as PersonaDetail;
 }
 
 export async function listSessions(): Promise<SessionSummary[]> {

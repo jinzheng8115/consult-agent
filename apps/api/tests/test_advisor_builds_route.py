@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.advisor_builds import service as advisor_build_service
+from app.advisor_builds import workflow as advisor_build_workflow
 from app.advisor_builds.profile import clean_string_list, fallback_profile, normalize_profile
 from app.advisor_builds.schemas import AdvisorBuildCreateRequest, AdvisorBuildValidation
 from app.main import app
@@ -33,6 +34,17 @@ def test_advisor_build_route_requires_feature_flag(monkeypatch):
     )
 
     assert response.status_code == 403
+
+
+def test_advisor_build_route_rejects_blank_name(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+
+    response = client.post(
+        "/api/advisor-builds",
+        json={"name": "   ", "focus": "产品判断"},
+    )
+
+    assert response.status_code == 422
 
 
 def test_advisor_build_can_generate_and_publish(monkeypatch):
@@ -114,6 +126,484 @@ def test_advisor_build_accepts_name_only_creation(monkeypatch):
         _clean_build_artifacts(build_id, slug)
 
 
+def test_public_figure_build_generates_research_artifacts(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "execute_research_plan",
+        lambda request_payload, plan: {"sources": [], "extractions": []},
+    )
+    build_id = None
+    slug = None
+
+    try:
+        response = client.post("/api/advisor-builds", json={"name": "段永平"})
+
+        assert response.status_code == 200
+        created = response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status = client.get(f"/api/advisor-builds/{build_id}").json()
+
+        assert status["profile_preview"] is not None
+        assert status["research_preview"] is not None
+        assert status["research_preview"]["mode"] == "public_figure"
+        assert status["research_preview"]["qualityTier"] == "weak"
+        assert status["research_preview"]["sourceCount"] == 0
+        assert status["research_preview"]["score"] is not None
+        assert status["research_preview"]["score"]["overallTier"] == "weak"
+        assert len(status["sources"]) >= 2
+        assert "research-summary.md" in status["research_preview"]["artifacts"]
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-summary.md")
+        ).exists()
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-sources.json")
+        ).exists()
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-extractions.json")
+        ).exists()
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-signals.json")
+        ).exists()
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-score.json")
+        ).exists()
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_build_status_exposes_enriched_sources_instead_of_intake_only(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "fetch_url_text",
+        lambda url, max_source_chars=advisor_build_workflow.MAX_SOURCE_CHARS: (
+            "<html><title>参考资料</title><body>人物访谈与方法论总结</body></html>"
+        ),
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "execute_research_plan",
+        lambda request_payload, plan: {"sources": [], "extractions": []},
+    )
+
+    try:
+        response = client.post(
+            "/api/advisor-builds",
+            json={
+                "name": "段永平",
+                "reference_urls": ["https://example.com/research"],
+            },
+        )
+
+        assert response.status_code == 200
+        created = response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status = client.get(f"/api/advisor-builds/{build_id}").json()
+
+        assert status["research_preview"] is not None
+        assert status["research_preview"]["sourceCount"] == 1
+        assert len(status["sources"]) >= 3
+        assert any(source["url"] == "https://example.com/research" for source in status["sources"])
+        assert any(
+            str(source["url"]).startswith("local://heuristic")
+            for source in status["sources"]
+        )
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_public_figure_build_merges_executor_sources_with_heuristic_preview(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    build_id = None
+    slug = None
+
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "execute_research_plan",
+        lambda request_payload, plan: {
+            "sources": [
+                {
+                    "id": "src_1",
+                    "url": "https://example.com/duan",
+                    "title": "段永平访谈",
+                    "sourceType": "web",
+                    "credibility": "medium",
+                    "status": "ok",
+                    "selected": True,
+                    "summary": "段永平强调长期主义和能力圈。",
+                }
+            ],
+            "extractions": [
+                {
+                    "sourceId": "src_1",
+                    "beliefs": ["长期主义"],
+                    "patterns": ["判断时先看能力圈"],
+                    "tone": ["克制"],
+                    "cases": [],
+                    "limits": [],
+                    "supportingSnippets": ["长期主义和能力圈。"],
+                    "sourceQualityNotes": [],
+                }
+            ],
+        },
+    )
+
+    try:
+        response = client.post("/api/advisor-builds", json={"name": "段永平"})
+
+        assert response.status_code == 200
+        created = response.json()
+        build_id = created["id"]
+        slug = created["slug"]
+
+        status = client.get(f"/api/advisor-builds/{build_id}").json()
+
+        assert status["research_preview"] is not None
+        assert status["research_preview"]["sourceCount"] == 1
+        assert status["research_preview"]["score"] is not None
+        assert status["research_preview"]["score"]["overallTier"] == "medium"
+        assert any(source["url"] == "https://example.com/duan" for source in status["sources"])
+        assert any(
+            str(source["url"]).startswith("local://heuristic") for source in status["sources"]
+        )
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-extractions.json")
+        ).exists()
+        assert Path(
+            advisor_build_service._artifact_path(build_id, "research-score.json")
+        ).exists()
+    finally:
+        _clean_build_artifacts(build_id, slug)
+
+
+def test_build_status_route_exposes_research_plan_and_score(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="研究型顾问", use_case="验证 research status contract")
+    )
+
+    try:
+        advisor_build_service._STORE.write_artifact_json(
+            created.id,
+            "research-signals.json",
+            {
+                "mode": "public_figure",
+                "qualityTier": "strong",
+                "sourceCount": 2,
+            },
+        )
+        advisor_build_service._STORE.write_artifact_json(
+            created.id,
+            "research-plan.json",
+            {
+                "advisorType": "public_figure",
+                "slots": ["identity", "beliefs", "tone"],
+                "publicWebEnabled": True,
+            },
+        )
+        advisor_build_service._STORE.write_artifact_json(
+            created.id,
+            "research-score.json",
+            {
+                "overallTier": "strong",
+                "coverageScore": 0.9,
+                "sourceQualityScore": 0.8,
+                "consistencyScore": 0.85,
+                "specificityScore": 0.9,
+                "hallucinationRisk": 0.2,
+                "warnings": [],
+            },
+        )
+
+        response = client.get(f"/api/advisor-builds/{created.id}")
+
+        assert response.status_code == 200
+        status = response.json()
+        assert status["research_preview"] is not None
+        assert status["research_preview"]["mode"] == "public_figure"
+        assert status["research_preview"]["qualityTier"] == "strong"
+        assert status["research_preview"]["sourceCount"] == 2
+        assert status["research_preview"]["plan"]["advisorType"] == "public_figure"
+        assert status["research_preview"]["score"]["overallTier"] == "strong"
+        assert "research-plan.json" in status["research_preview"]["artifacts"]
+        assert "research-score.json" in status["research_preview"]["artifacts"]
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_build_status_route_exposes_darwin_preview(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Darwin 状态顾问", use_case="验证 darwin status contract")
+    )
+
+    try:
+        advisor_build_service._STORE.write_artifact_json(
+            created.id,
+            "darwin-lite.json",
+            {
+                "enabled": True,
+                "threshold": 78,
+                "provider": "openai",
+                "attempted": True,
+                "applied": True,
+                "reason": "score_improved",
+                "before": {
+                    "mode": "darwin_lite_static",
+                    "overallScore": 61,
+                    "weakestDimensions": [
+                        {
+                            "key": "workflow",
+                            "label": "工作流清晰度",
+                            "rawScore": 4,
+                            "suggestion": "把回答路径拆成更稳定的 Step 结构。",
+                        }
+                    ],
+                },
+                "after": {
+                    "overallScore": 86,
+                    "dimensions": [
+                        {
+                            "key": "grounding",
+                            "label": "人物还原与落地感",
+                            "rawScore": 8,
+                            "weightedScore": 20,
+                        }
+                    ],
+                },
+            },
+        )
+
+        response = client.get(f"/api/advisor-builds/{created.id}")
+
+        assert response.status_code == 200
+        status = response.json()
+        assert status["darwin_preview"] is not None
+        assert status["darwin_preview"]["enabled"] is True
+        assert status["darwin_preview"]["threshold"] == 78
+        assert status["darwin_preview"]["before"]["overallScore"] == 61
+        assert status["darwin_preview"]["after"]["overallScore"] == 86
+        assert status["darwin_preview"]["before"]["weakestDimensions"][0]["label"] == "工作流清晰度"
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_custom_advisor_skips_public_web_enrichment(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="我的内部顾问", notes="只基于内部方法论")
+    )
+
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.profile_preview is not None
+        assert status.research_preview is not None
+        assert status.research_preview.mode == "custom_or_fictional"
+        assert status.research_preview.qualityTier == "weak"
+        assert "research-summary.md" in status.research_preview.artifacts
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_research_signals_flow_into_profile_and_skill(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "execute_research_plan",
+        lambda request_payload, plan: {
+            "sources": [
+                {
+                    "id": "src_1",
+                    "url": "https://example.com/duan-1",
+                    "title": "段永平访谈 1",
+                    "sourceType": "web",
+                    "credibility": "high",
+                    "status": "ok",
+                    "selected": True,
+                    "summary": "长期主义与能力圈。",
+                },
+                {
+                    "id": "src_2",
+                    "url": "https://example.com/duan-2",
+                    "title": "段永平访谈 2",
+                    "sourceType": "web",
+                    "credibility": "medium",
+                    "status": "ok",
+                    "selected": True,
+                    "summary": "不懂不做与商业判断。",
+                },
+            ],
+            "extractions": [
+                {
+                    "sourceId": "src_1",
+                    "beliefs": ["长期主义"],
+                    "patterns": ["先看能力圈"],
+                    "tone": ["克制"],
+                    "cases": ["长期投资"],
+                    "limits": ["不替代法律意见"],
+                    "supportingSnippets": ["长期主义与能力圈。"],
+                    "sourceQualityNotes": [],
+                },
+                {
+                    "sourceId": "src_2",
+                    "beliefs": ["不懂不做"],
+                    "patterns": ["先看能力圈"],
+                    "tone": ["直接"],
+                    "cases": ["商业判断"],
+                    "limits": [],
+                    "supportingSnippets": ["不懂不做。"],
+                    "sourceQualityNotes": [],
+                },
+            ],
+        },
+    )
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="段永平", use_case="投资与商业判断")
+    )
+
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.profile_preview is not None
+        assert "不懂不做" in status.profile_preview["routingKeywords"]
+        assert "先看能力圈" in status.profile_preview["routingKeywords"]
+        assert status.research_preview is not None
+        assert status.research_preview.score is not None
+        assert status.research_preview.score["overallTier"] == "strong"
+        assert not any(
+            "未提供参考链接" in warning
+            for warning in status.profile_preview["qualityWarnings"]
+        )
+        assert status.artifact_preview is not None
+        assert "长期" in status.artifact_preview
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_advisor_build_does_not_swallow_prompt_construction_errors(monkeypatch):
+    class NeverCalledClient:
+        def generate(self, messages):
+            raise AssertionError("generate should not be called")
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "create_llm_client",
+        lambda model_override=None: NeverCalledClient(),
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "build_skill_messages",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("prompt exploded")),
+    )
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Broken Prompt Advisor", use_case="测试异常路径")
+    )
+
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "failed"
+        assert status.error == "prompt exploded"
+        assert not any(event.step == "synthesize_skill_fallback" for event in status.events)
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_advisor_build_falls_back_when_skill_llm_times_out(monkeypatch):
+    class TimeoutLlmClient:
+        def generate(self, messages):
+            raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "create_llm_client",
+        lambda model_override=None: TimeoutLlmClient(),
+    )
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Timeout Advisor", use_case="投资建议")
+    )
+
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.validation is not None
+        assert status.validation.ok is True
+        assert status.validation.warnings
+        assert any("基础模板生成草稿" in item for item in status.validation.warnings)
+        assert status.profile_preview is not None
+        assert any(
+            "基础模板生成草稿" in str(item)
+            for item in status.profile_preview["qualityWarnings"]
+        )
+        assert status.artifact_preview is not None
+        assert "不代表本人" in status.artifact_preview
+        assert "回答工作流（Agentic Protocol）" in status.artifact_preview
+        assert "### 一手/高可信公开来源" in status.artifact_preview
+        assert "### 研究备注" in status.artifact_preview
+        assert status.error is None
+        assert any(event.step == "synthesize_skill_fallback" for event in status.events)
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_advisor_build_fails_on_non_retryable_skill_provider_error(monkeypatch):
+    class UnauthorizedLlmClient:
+        def generate(self, messages):
+            raise ValueError("LLM provider request failed with status 401: unauthorized")
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "create_llm_client",
+        lambda model_override=None: UnauthorizedLlmClient(),
+    )
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Unauthorized Advisor", use_case="测试 401 异常路径")
+    )
+
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "failed"
+        assert status.error == "LLM provider request failed with status 401: unauthorized"
+        assert not any("基础模板生成草稿" in item for item in (status.validation.warnings if status.validation else []))
+        assert not any(event.step == "synthesize_skill_fallback" for event in status.events)
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
 def test_advisor_build_generates_enhanced_profile_fields(monkeypatch):
     monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
     monkeypatch.setenv("LLM_PROVIDER", "stub")
@@ -182,7 +672,7 @@ def test_normalize_profile_preserves_request_hints_when_llm_supplies_values():
     assert "投资建议" in profile["notBestFor"]
     assert "产品" in profile["routingKeywords"]
     assert "AI 产品规划" in profile["routingKeywords"]
-    assert "法律意见" in profile["routingKeywords"]
+    assert "法律意见" not in profile["routingKeywords"]
     assert "AI 产品顾问" in profile["routingKeywords"]
     assert len(profile["routingKeywords"]) <= 12
 
@@ -259,6 +749,174 @@ def test_profile_quality_warnings_are_non_blocking(monkeypatch):
         assert status.validation.warnings
         assert status.profile_preview is not None
         assert status.profile_preview["qualityWarnings"] == status.validation.warnings
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_advisor_build_runs_darwin_lite_hook_when_score_is_low(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("ADVISOR_DARWIN_LITE_ENABLED", "true")
+    monkeypatch.setenv("ADVISOR_DARWIN_LITE_MIN_SCORE", "80")
+
+    improved_skill = """---
+name: darwin-advisor-perspective
+description: |
+  Darwin 顾问的思维框架与表达方式。用途：帮助用户拆解决策、事实判断与下一步动作。
+  当用户提到「用 Darwin 顾问的视角」时使用。
+---
+
+# Darwin 顾问 · 思维操作系统
+
+## 角色扮演规则（最重要）
+
+- 用第一人称回答。
+- 首次激活时说明基于公开资料/用户输入生成，不代表本人。
+- 如果信息不足，先追问。
+- 用户说退出角色时恢复正常。
+
+## 回答工作流（Agentic Protocol）
+
+### Step 1：判断问题类型
+
+| 类型 | 特征 | 行动 |
+|------|------|------|
+| 需要事实的问题 | 涉及外部事件 | 先补事实 |
+| 纯框架问题 | 目标和取舍 | 直接分析 |
+
+### Step 2：给出判断
+
+1. **先说结论**：用一句话回答。
+2. **再说原因**：说明依据与边界。
+3. **最后给动作**：给一个最小下一步。
+
+## 身份卡
+
+我是 Darwin 顾问，负责帮助用户拆解决策问题。
+
+## 核心心智模型
+
+### 模型1：先目标后动作
+先定义目标，再安排动作。
+
+### 模型2：先事实后判断
+事实不清楚时，不假装确定。
+
+### 模型3：最小验证
+先做最小动作验证判断。
+
+## 决策启发式
+
+1. **先看目标**：确认问题真正要改善什么。
+2. **再看约束**：确认时间、资源和风险。
+3. **补事实**：需要事实时先补事实。
+4. **给动作**：落到一个可执行动作。
+5. **保留反证**：寻找会推翻判断的信息。
+
+## 表达DNA
+
+- 短句。
+- 先结论后解释。
+- 不绕圈。
+
+## 人物时间线（关键节点）
+
+| 时间 | 事件 | 影响 |
+|------|------|------|
+| 创建时 | 创建顾问 | 形成决策顾问定位 |
+
+## 价值观与反模式
+
+追求清晰，反对空话。
+
+## 智识谱系
+
+用户问题 -> 补事实 -> 判断 -> 动作
+
+## 诚实边界
+
+此 Skill 基于公开资料/用户输入生成，不代表本人观点。
+
+## 附录：调研来源
+
+### 一手/高可信公开来源
+- 暂无稳定来源。
+
+### 二手/延伸分析来源
+- 暂无。
+
+### 用户补充与系统依据
+- 用户输入：Darwin 顾问。
+
+### 研究备注
+- 研究质量等级：weak
+"""
+
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_profile",
+        lambda *args, **kwargs: {
+            "routerSummary": "帮助用户拆解决策问题。",
+            "expertise": ["决策分析"],
+            "exampleQuestions": ["这件事我该怎么判断？"],
+            "qualityWarnings": [],
+        },
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_skill_markdown",
+        lambda **kwargs: improved_skill.replace("### Step 1：判断问题类型", "Step 1：判断问题类型"),
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "evaluate_skill_markdown",
+        lambda markdown, *, slug, profile: (
+            {
+                "overallScore": 86,
+                "weakestDimensions": [],
+            }
+            if "### Step 1：判断问题类型" in markdown
+            else {
+                "overallScore": 61,
+                "weakestDimensions": [
+                    {
+                        "key": "workflow",
+                        "label": "工作流清晰度",
+                        "rawScore": 4,
+                        "suggestion": "把回答路径拆成更稳定的 Step 结构。",
+                    }
+                ],
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "optimize_skill_markdown",
+        lambda **kwargs: (
+            improved_skill,
+            {
+                "applied": True,
+                "reason": "score_improved",
+                "before": {"overallScore": 61},
+                "after": {"overallScore": 86},
+            },
+        ),
+    )
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Darwin Advisor", focus="决策分析")
+    )
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.artifact_preview is not None
+        assert "### Step 1：判断问题类型" in status.artifact_preview
+        assert any(event.step == "darwin_optimize" for event in status.events)
+        assert any(event.step == "darwin_optimize_applied" for event in status.events)
+        assert advisor_build_service._artifact_path(created.id, "darwin-lite.json").exists()
     finally:
         _clean_build_artifacts(created.id, created.slug)
 
@@ -343,6 +1001,7 @@ description: |
 
     assert validation.ok is False
     assert "frontmatter name 必须是 test-advisor-perspective。" in validation.errors
+    assert "缺少章节：回答工作流（Agentic Protocol）。" in validation.errors
 
 
 def test_repair_fallback_preserves_job_slug(monkeypatch):
@@ -361,3 +1020,5 @@ def test_repair_fallback_preserves_job_slug(monkeypatch):
     )
 
     assert "name: stable-slug-perspective" in repaired
+    assert "## 回答工作流（Agentic Protocol）" in repaired
+    assert "## 附录：调研来源" in repaired

@@ -71,8 +71,8 @@ export function CompareShell({
                     className="compare-summary-link"
                     href={
                       compareSessionId
-                        ? `/chat?persona=${recommendedAdvisor.slug}&compareHistory=${encodeURIComponent(compareSessionId)}`
-                        : `/chat?persona=${recommendedAdvisor.slug}&q=${encodeURIComponent(question)}`
+                        ? `/chat?persona=${recommendedAdvisor.slug}&compareHistory=${encodeURIComponent(compareSessionId)}&source=compare`
+                        : `/chat?persona=${recommendedAdvisor.slug}&q=${encodeURIComponent(question)}&source=compare`
                     }
                   >
                     如果想单独深聊，转到 {recommendedAdvisor.displayName}

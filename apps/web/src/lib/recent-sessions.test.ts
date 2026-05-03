@@ -6,6 +6,7 @@ import {
   buildRecentSessionRecord,
   clearChatHistory,
   formatSessionDate,
+  markPersonaArchivedInHistory,
   mergeRecentSessions,
   readChatHistory,
   readRecentSessions,
@@ -199,6 +200,35 @@ describe("recent sessions storage", () => {
 
   it("formats session dates down to year-month-day", () => {
     expect(formatSessionDate("2026-04-30T07:32:12.274Z")).toBe("2026-04-30");
+  });
+
+  it("preserves archived advisor labels in recent sessions", () => {
+    window.localStorage.setItem(
+      "ai-consult-chat-history",
+      JSON.stringify([
+        {
+          id: "sess_1",
+          title: "我还想继续问段永平",
+          personaSlug: "duan-yongping",
+          personaName: "段永平",
+          updatedAt: "2026-04-30T07:32:12.274Z",
+          href: "/chat?persona=duan-yongping&history=sess_1",
+          messages: [],
+        },
+      ]),
+    );
+
+    markPersonaArchivedInHistory("duan-yongping", "段永平");
+
+    expect(readChatHistory()[0]).toMatchObject({
+      personaName: "已删除顾问（原：段永平）",
+      personaLifecycleState: "archived",
+      href: "/chat?persona=duan-yongping&history=sess_1",
+    });
+    expect(readRecentSessions()[0]).toMatchObject({
+      personaName: "已删除顾问（原：段永平）",
+      personaLifecycleState: "archived",
+    });
   });
 
   it("removes one session and clears all history", () => {

@@ -13,6 +13,7 @@ type ChatPageProps = {
     q?: string;
     routeConfidence?: string;
     routeReason?: string;
+    source?: string;
   }>;
 };
 
@@ -55,11 +56,34 @@ export default async function ChatPage({
       : resolvedSearchParams.persona
       ? "manual"
       : "matched";
+  const entrySource =
+    historySessionId
+      ? "history"
+      : compareHistorySessionId || resolvedSearchParams.source === "compare"
+        ? "compare"
+        : resolvedSearchParams.source === "persona-detail"
+          ? "persona-detail"
+          : "home";
+  const secondaryReturnHref =
+    entrySource === "persona-detail"
+      ? `/personas/${personaSlug}`
+      : entrySource === "compare"
+        ? compareHistorySessionId
+          ? `/compare?history=${encodeURIComponent(compareHistorySessionId)}`
+          : "/compare"
+        : undefined;
+  const secondaryReturnLabel =
+    entrySource === "persona-detail"
+      ? "返回顾问详情"
+      : entrySource === "compare"
+        ? "返回多顾问咨询"
+        : undefined;
 
   return (
     <main>
       <ChatExperience
         compareHistorySessionId={compareHistorySessionId}
+        entrySource={entrySource}
         historySessionId={historySessionId}
         initialPersonaName={personaName}
         initialPersonaSlug={personaSlug}
@@ -67,6 +91,8 @@ export default async function ChatPage({
         initialQuestion={initialQuestion}
         routeConfidence={Number.isFinite(routeConfidence) ? routeConfidence : undefined}
         routeReason={resolvedSearchParams.routeReason}
+        secondaryReturnHref={secondaryReturnHref}
+        secondaryReturnLabel={secondaryReturnLabel}
         selectionMode={selectionMode}
         title="我先听你说"
       />

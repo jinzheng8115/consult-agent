@@ -12,6 +12,7 @@ type AdvisorDiscoveryProps = {
   initialCompareChoice?: CompareChoice;
   initialQuestion?: string;
   initialSelectionMode?: SelectionMode;
+  showManageLinks?: boolean;
 };
 
 type CompareChoice = "auto" | "manual";
@@ -31,6 +32,7 @@ export function AdvisorDiscovery({
   initialCompareChoice = "auto",
   initialQuestion = "",
   initialSelectionMode = "single",
+  showManageLinks = false,
 }: AdvisorDiscoveryProps) {
   const [mode, setMode] = useState<DiscoveryMode>(
     initialSelectionMode === "compare" ? "all" : "category",
@@ -279,6 +281,11 @@ export function AdvisorDiscovery({
                       </a>
                       <div className="advisor-card-actions">
                         <a href={advisor.detailHref}>查看详情</a>
+                        {showManageLinks && advisor.isEditable ? (
+                          <a className="advisor-card-manage-link" href={`${advisor.detailHref}#manage`}>
+                            管理
+                          </a>
+                        ) : null}
                         <a href={advisor.chatHref}>直接开聊</a>
                       </div>
                     </>

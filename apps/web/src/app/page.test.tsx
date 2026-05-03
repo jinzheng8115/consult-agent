@@ -74,7 +74,7 @@ describe("HomePage", () => {
     render(await HomePage());
 
     expect(
-      screen.getByRole("heading", { name: "把问题说出来" }),
+      screen.getByRole("heading", { name: "把眼前这件事先说清楚" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "先聊一位顾问" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "多顾问咨询" })).toBeTruthy();

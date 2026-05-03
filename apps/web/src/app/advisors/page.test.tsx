@@ -9,21 +9,25 @@ vi.mock("../../lib/api", () => ({
       name: "Steve Jobs",
       slug: "steve-jobs",
       summary: "更适合陪你打磨产品判断、品味取舍与关键战略选择。",
+      editable: false,
     },
     {
       name: "Naval Ravikant",
       slug: "naval",
       summary: "更适合陪你想清长期选择、杠杆路径与人生/事业判断。",
+      editable: false,
     },
     {
       name: "Paul Graham",
       slug: "paul-graham",
       summary: "更适合陪你拆创业问题、识别模式并回到真实建设现场。",
+      editable: false,
     },
     {
       name: "增长顾问",
       slug: "ai-growth-advisor",
       summary: "帮你拆解 AI 产品增长、留存和转化问题。",
+      editable: true,
       profile: {
         categories: ["增长"],
       },
@@ -32,26 +36,31 @@ vi.mock("../../lib/api", () => ({
       name: "Andrej Karpathy",
       slug: "andrej-karpathy",
       summary: "更适合分析 AI、编程、模型、技术判断与学习路线。",
+      editable: false,
     },
     {
       name: "张雪峰",
       slug: "zhangxuefeng",
       summary: "更适合分析教育选择、职业规划、留学和升学问题。",
+      editable: false,
     },
     {
       name: "Taleb",
       slug: "taleb",
       summary: "更适合分析黑天鹅、反脆弱与极端风险。",
+      editable: false,
     },
     {
       name: "MrBeast",
       slug: "mrbeast",
       summary: "更适合分析内容增长、标题、缩略图与留存。",
+      editable: false,
     },
     {
       name: "张一鸣",
       slug: "zhang-yiming",
       summary: "更适合分析组织、全球化、人才和团队效率。",
+      editable: false,
     },
   ]),
   requestAdvisorRouting: vi.fn().mockResolvedValue({
@@ -237,5 +246,15 @@ describe("AdvisorsPage", () => {
       "先输入你想咨询的问题，我再帮你推荐顾问。",
     );
     expect(requestAdvisorRouting).not.toHaveBeenCalled();
+  });
+
+  it("shows manage entry on advisors list cards", async () => {
+    render(await AdvisorsPage());
+
+    fireEvent.click(screen.getByRole("button", { name: "查看全部" }));
+
+    const manageLinks = screen.getAllByRole("link", { name: "管理" });
+    expect(manageLinks).toHaveLength(1);
+    expect(manageLinks[0].getAttribute("href")).toBe("/personas/ai-growth-advisor#manage");
   });
 });

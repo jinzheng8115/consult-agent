@@ -1,0 +1,11 @@
+.git
+.DS_Store
+.env
+.next
+node_modules
+**/node_modules
+**/.next
+**/test-results
+runtime
+tmp-review-runtime
+.superpowers

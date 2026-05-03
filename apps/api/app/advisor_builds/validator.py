@@ -38,6 +38,19 @@ def validate_skill(
     slug: str,
 ) -> AdvisorBuildValidation:
     errors: list[str] = []
+    required_sections = (
+        "角色扮演规则（最重要）",
+        "回答工作流（Agentic Protocol）",
+        "身份卡",
+        "核心心智模型",
+        "决策启发式",
+        "表达DNA",
+        "人物时间线（关键节点）",
+        "价值观与反模式",
+        "智识谱系",
+        "诚实边界",
+        "附录：调研来源",
+    )
     frontmatter, frontmatter_errors = extract_frontmatter(markdown)
     errors.extend(frontmatter_errors)
     expected_name = f"{slug}-perspective"
@@ -51,6 +64,9 @@ def validate_skill(
         errors.append("缺少诚实边界。")
     if "不代表本人" not in markdown:
         errors.append("缺少不代表本人的边界说明。")
+    for section in required_sections:
+        if section not in markdown:
+            errors.append(f"缺少章节：{section}。")
     if not str(profile.get("routerSummary", "")).strip():
         errors.append("profile.json 缺少 routerSummary。")
     if not isinstance(profile.get("expertise"), list) or not profile.get("expertise"):

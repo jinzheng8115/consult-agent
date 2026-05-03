@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from pathlib import Path
@@ -17,6 +18,8 @@ from .schemas import (
     AdvisorBuildCreateResponse,
     AdvisorBuildEvent,
     AdvisorBuildPublishResponse,
+    AdvisorBuildDarwinReport,
+    AdvisorBuildResearchPreview,
     AdvisorBuildSource,
     AdvisorBuildStatus,
     AdvisorBuildValidation,
@@ -43,8 +46,17 @@ def advisor_creation_enabled() -> bool:
 
 
 def create_advisor_build(payload: AdvisorBuildCreateRequest) -> AdvisorBuildCreateResponse:
+    return _create_advisor_build(payload)
+
+
+def _create_advisor_build(
+    payload: AdvisorBuildCreateRequest,
+    *,
+    slug_override: str | None = None,
+    rebuild_of_slug: str | None = None,
+) -> AdvisorBuildCreateResponse:
     build_id = f"ab_{uuid.uuid4().hex[:12]}"
-    slug = _make_available_slug(payload.name)
+    slug = slug_override or _make_available_slug(payload.name)
     _STORE.create_build_dirs(build_id)
 
     now = utc_now()
@@ -65,6 +77,7 @@ def create_advisor_build(payload: AdvisorBuildCreateRequest) -> AdvisorBuildCrea
                 "best_for": payload.best_for,
                 "not_best_for": payload.not_best_for,
                 "categories": payload.categories,
+                "rebuild_of_slug": rebuild_of_slug,
             },
             created_at=now,
             updated_at=now,
@@ -72,6 +85,33 @@ def create_advisor_build(payload: AdvisorBuildCreateRequest) -> AdvisorBuildCrea
     )
     _STORE.append_event(build_id, "queued", "顾问创建任务已建立。")
     return AdvisorBuildCreateResponse(id=build_id, status="queued", slug=slug)
+
+
+def create_rebuild_advisor_build(persona_slug: str) -> AdvisorBuildCreateResponse:
+    persona = get_persona(persona_slug)
+    if persona is None:
+        raise FileNotFoundError(f"Persona not found: {persona_slug}")
+
+    profile = persona.profile if isinstance(persona.profile, dict) else {}
+    summary = str(
+        profile.get("summary") or profile.get("routerSummary") or persona.summary
+    ).strip()
+    normalized_summary = _normalize_rebuild_summary(summary)
+    notes = _compose_rebuild_notes(profile, summary)
+    payload = AdvisorBuildCreateRequest(
+        name=str(profile.get("name") or persona.name).strip() or persona.name,
+        focus=normalized_summary or None,
+        use_case=normalized_summary or None,
+        notes=notes or None,
+        best_for=_clean_rebuild_list(profile.get("bestFor"), limit=8),
+        not_best_for=_clean_rebuild_list(profile.get("notBestFor"), limit=8),
+        categories=_clean_rebuild_list(profile.get("categories"), limit=5),
+    )
+    return _create_advisor_build(
+        payload,
+        slug_override=persona_slug,
+        rebuild_of_slug=persona_slug,
+    )
 
 
 def run_advisor_build(build_id: str) -> None:
@@ -84,9 +124,9 @@ def get_advisor_build(build_id: str) -> AdvisorBuildStatus | None:
 
     job = _STORE.read_job(build_id)
     skill_preview = _STORE.read_artifact_text(build_id, "SKILL.md")
-    profile = _STORE.read_artifact_json(build_id, "profile.json")
-    validation_payload = _STORE.read_artifact_json(build_id, "validation.json")
-    sources_payload = _STORE.read_sources(build_id) or []
+    profile = _safe_read_artifact_json(build_id, "profile.json")
+    validation_payload = _safe_read_artifact_json(build_id, "validation.json")
+    sources_payload = _read_status_sources_payload(build_id)
     events = [
         AdvisorBuildEvent.model_validate(event.model_dump())
         for event in _STORE.read_events(build_id)
@@ -98,6 +138,13 @@ def get_advisor_build(build_id: str) -> AdvisorBuildStatus | None:
         else None
     )
     sources = [AdvisorBuildSource.model_validate(source) for source in sources_payload]
+    research_preview = _read_research_preview(build_id)
+    darwin_payload = _safe_read_artifact_json(build_id, "darwin-lite.json")
+    darwin_preview = (
+        AdvisorBuildDarwinReport.model_validate(darwin_payload)
+        if isinstance(darwin_payload, dict)
+        else None
+    )
 
     return AdvisorBuildStatus(
         id=job.id,
@@ -108,6 +155,8 @@ def get_advisor_build(build_id: str) -> AdvisorBuildStatus | None:
         error=job.error,
         artifact_preview=skill_preview,
         profile_preview=profile if isinstance(profile, dict) else None,
+        research_preview=research_preview,
+        darwin_preview=darwin_preview,
         sources=sources,
         validation=validation,
         events=events,
@@ -125,6 +174,8 @@ def list_advisor_build_events(build_id: str) -> list[AdvisorBuildEvent] | None:
 
 def publish_advisor_build(build_id: str) -> AdvisorBuildPublishResponse:
     job = _STORE.read_job(build_id)
+    request_payload = job.request if isinstance(job.request, dict) else {}
+    rebuild_of_slug = str(request_payload.get("rebuild_of_slug") or "").strip() or None
     response = publish_advisor_artifacts(
         build_id=build_id,
         slug=job.slug,
@@ -134,6 +185,7 @@ def publish_advisor_build(build_id: str) -> AdvisorBuildPublishResponse:
         validation_payload=_STORE.read_artifact_json(build_id, "validation.json"),
         custom_examples_dir=CUSTOM_EXAMPLES_DIR,
         repo_root=REPO_ROOT,
+        allow_overwrite=bool(rebuild_of_slug and rebuild_of_slug == job.slug),
     )
     _STORE.set_job_state(
         build_id,
@@ -180,6 +232,66 @@ def _events_path(build_id: str) -> Path:
     return _STORE.events_path(build_id)
 
 
+def _read_research_preview(build_id: str) -> AdvisorBuildResearchPreview | None:
+    signals_payload = _safe_read_artifact_json(build_id, "research-signals.json")
+    if not isinstance(signals_payload, dict):
+        return None
+    plan_payload = _safe_read_artifact_json(build_id, "research-plan.json")
+    score_payload = _safe_read_artifact_json(build_id, "research-score.json")
+
+    artifacts = [
+        name
+        for name in (
+            "research-plan.json",
+            "research-sources.json",
+            "research-summary.md",
+            "research-signals.json",
+            "research-score.json",
+        )
+        if _STORE.artifact_path(build_id, name).exists()
+    ]
+
+    return AdvisorBuildResearchPreview(
+        mode=str(signals_payload.get("mode") or "custom_or_fictional"),
+        qualityTier=_normalize_research_quality_tier(signals_payload.get("qualityTier")),
+        sourceCount=int(signals_payload.get("sourceCount") or 0),
+        artifacts=artifacts,
+        plan=plan_payload if isinstance(plan_payload, dict) else None,
+        score=score_payload if isinstance(score_payload, dict) else None,
+    )
+
+
+def _read_status_sources_payload(build_id: str) -> list[dict[str, object]]:
+    research_sources_payload = _safe_read_artifact_json(build_id, "research-sources.json")
+    if isinstance(research_sources_payload, list):
+        return [
+            {
+                "url": str(item.get("url") or "local://heuristic"),
+                "title": str(item.get("title") or "").strip() or None,
+                "summary": str(item.get("summary") or "无摘要"),
+                "status": str(item.get("status") or "ok"),
+            }
+            for item in research_sources_payload
+            if isinstance(item, dict)
+        ]
+    sources_payload = _STORE.read_sources(build_id) or []
+    return sources_payload if isinstance(sources_payload, list) else []
+
+
+def _safe_read_artifact_json(build_id: str, name: str) -> object:
+    try:
+        return _STORE.read_artifact_json(build_id, name)
+    except (json.JSONDecodeError, OSError, ValueError, TypeError):
+        return None
+
+
+def _normalize_research_quality_tier(value: object) -> str:
+    normalized = str(value or "").strip().lower()
+    if normalized in {"strong", "medium", "weak"}:
+        return normalized
+    return "weak"
+
+
 def _slugify(value: str) -> str:
     original = value.strip()
     normalized = original.lower()
@@ -201,6 +313,39 @@ def _make_available_slug(name: str) -> str:
         candidate = f"{base}-{suffix}"
         suffix += 1
     return candidate
+
+
+def _clean_rebuild_list(value: object, *, limit: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        candidate = str(item).strip()[:80]
+        if not candidate or candidate in seen:
+            continue
+        cleaned.append(candidate)
+        seen.add(candidate)
+        if len(cleaned) >= limit:
+            break
+    return cleaned
+
+
+def _compose_rebuild_notes(profile: dict[str, object], summary: str) -> str:
+    note_parts: list[str] = []
+    if summary:
+        note_parts.append(f"基于现有顾问摘要继续优化：{summary}")
+
+    existing_notes = str(profile.get("notes") or "").strip()
+    if existing_notes:
+        note_parts.append(existing_notes)
+
+    return "\n".join(note_parts)[:2000]
+
+
+def _normalize_rebuild_summary(summary: str) -> str:
+    return summary[:240].strip()
 
 
 # Compatibility wrappers for existing tests and any local scripts.

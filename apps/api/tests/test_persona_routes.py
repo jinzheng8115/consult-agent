@@ -12,6 +12,7 @@ def test_list_personas_returns_ok():
     payload = response.json()
     assert len(payload["items"]) >= 10
     assert payload["items"][0]["slug"]
+    assert "editable" in payload["items"][0]
     assert any(item["slug"] == "steve-jobs" for item in payload["items"])
 
 
@@ -21,6 +22,7 @@ def test_get_persona_detail_returns_skill_metadata():
     assert response.json()["slug"] == "steve-jobs"
     assert response.json()["name"] == "Steve Jobs"
     assert "source_path" in response.json()
+    assert response.json()["editable"] is False
 
 
 def test_get_persona_detail_returns_404_for_missing_slug():

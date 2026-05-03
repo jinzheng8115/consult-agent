@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
 
-const args = process.argv.slice(2).map((arg) => {
-  if (arg.startsWith("apps/web/")) {
-    return arg.slice("apps/web/".length);
-  }
+const args = process.argv
+  .slice(2)
+  .filter((arg) => arg !== "--")
+  .map((arg) => {
+    if (arg.startsWith("apps/web/")) {
+      return arg.slice("apps/web/".length);
+    }
 
-  return arg;
-});
+    return arg;
+  });
 
 const vitestArgs = args.length > 0 ? args : ["src"];
 

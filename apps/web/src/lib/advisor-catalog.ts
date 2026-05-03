@@ -14,6 +14,7 @@ export type AdvisorCatalogItem = {
   chatHref: string;
   displayName: string;
   summary: string;
+  isEditable: boolean;
 };
 
 type AdvisorPersonaCopy = {
@@ -166,17 +167,31 @@ const ADVISOR_PERSONA_COPY: Record<string, AdvisorPersonaCopy> = {
 
 const PROFILE_CATEGORY_TO_SLUG: Record<string, string> = {
   产品: "product-strategy",
+  战略: "product-strategy",
+  "产品与战略": "product-strategy",
+  长期: "life-leverage",
+  人生: "life-leverage",
+  "长期与人生": "life-leverage",
   增长: "startup-growth",
   创业: "startup-growth",
+  "创业与增长": "startup-growth",
   AI: "ai-engineering",
   工程: "ai-engineering",
+  "AI 与工程": "ai-engineering",
   教育: "education-planning",
   升学: "education-planning",
+  "教育与升学": "education-planning",
   风险: "risk-decision",
+  决策: "risk-decision",
+  "风险与决策": "risk-decision",
   内容: "content-media",
   传播: "content-media",
+  "内容与传播": "content-media",
   组织: "organization-management",
   管理: "organization-management",
+  "组织与管理": "organization-management",
+  视角: "multi-angle",
+  "更多视角": "multi-angle",
 };
 
 function simplifyPersonaSummary(summary: string) {
@@ -280,6 +295,7 @@ export function buildAdvisorCatalog(personas: PersonaSummary[]): {
       chatHref: `/chat?persona=${persona.slug}`,
       displayName: buildDisplayName(persona, copy),
       summary: copy?.summary ?? simplifyPersonaSummary(persona.summary),
+      isEditable: Boolean(persona.editable),
     };
   });
 

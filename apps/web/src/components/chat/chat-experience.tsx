@@ -19,6 +19,7 @@ import { MarkdownMessage } from "./markdown-message";
 
 type ChatExperienceProps = {
   compareHistorySessionId?: string;
+  entrySource: "home" | "persona-detail" | "compare" | "history";
   historySessionId?: string;
   initialPersonaName: string;
   initialPersonaSlug: string;
@@ -26,6 +27,8 @@ type ChatExperienceProps = {
   initialQuestion?: string;
   routeConfidence?: number;
   routeReason?: string;
+  secondaryReturnHref?: string;
+  secondaryReturnLabel?: string;
   selectionMode: "manual" | "matched" | "history" | "compare-handoff";
   title: string;
 };
@@ -226,6 +229,7 @@ function buildCompareHandoffMessages(
 
 export function ChatExperience({
   compareHistorySessionId,
+  entrySource,
   historySessionId,
   initialPersonaName,
   initialPersonaSlug,
@@ -233,6 +237,8 @@ export function ChatExperience({
   initialQuestion = "",
   routeConfidence,
   routeReason,
+  secondaryReturnHref,
+  secondaryReturnLabel,
   selectionMode,
   title,
 }: ChatExperienceProps) {
@@ -305,6 +311,8 @@ export function ChatExperience({
   const advisorSelectionText =
     selectionMode === "compare-handoff"
       ? "从多顾问咨询转来"
+      : entrySource === "persona-detail"
+      ? "从顾问详情进入"
       : selectionMode === "matched"
       ? "已根据你的问题匹配顾问"
       : selectionMode === "history"
@@ -313,6 +321,8 @@ export function ChatExperience({
   const advisorIntroText =
     selectionMode === "compare-handoff"
       ? "这里保留了这位顾问在多顾问咨询里的回答。你可以直接输入新的追问。"
+      : entrySource === "persona-detail"
+      ? "你正在和这位顾问单聊。这里不会自动代入旧问题，直接输入这次想聊的新问题就行。"
       : selectionMode === "matched"
       ? "你没有手动挑顾问，我已经先按问题方向替你匹配好了。"
       : selectionMode === "history"
@@ -777,6 +787,9 @@ export function ChatExperience({
           ) : null}
         </div>
         <div className="chat-header-actions">
+          {secondaryReturnHref && secondaryReturnLabel ? (
+            <a href={secondaryReturnHref}>{secondaryReturnLabel}</a>
+          ) : null}
           <a href="/">返回首页</a>
           <button type="button" onClick={handleEndConversation}>
             结束对话

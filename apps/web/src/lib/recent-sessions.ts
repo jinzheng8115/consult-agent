@@ -27,8 +27,10 @@ export type ChatHistoryRecord = {
   routeMode?: "locked" | "adaptive";
   personaSlug: string;
   personaName: string;
+  personaLifecycleState?: "active" | "archived";
   initialPersonaSlug?: string;
   initialPersonaName?: string;
+  initialPersonaLifecycleState?: "active" | "archived";
   switchCount?: number;
   comparePersonaSlugs?: string[];
   updatedAt: string;
@@ -43,6 +45,7 @@ export type RecentSessionRecord = SessionSummary & {
   mode?: "chat" | "compare";
   personaSlug?: string;
   personaName?: string;
+  personaLifecycleState?: "active" | "archived";
 };
 
 function canUseStorage() {
@@ -76,6 +79,15 @@ function buildSessionHref(
   return `/chat?persona=${encodeURIComponent(personaSlug)}&history=${encodeURIComponent(id)}`;
 }
 
+function buildArchivedPersonaLabel(personaName: string) {
+  const normalized = personaName.trim() || "这位顾问";
+  if (normalized.startsWith("已删除顾问（原：")) {
+    return normalized;
+  }
+
+  return `已删除顾问（原：${normalized}）`;
+}
+
 function toRecentSessionRecord(item: ChatHistoryRecord): RecentSessionRecord {
   return {
     id: item.id,
@@ -86,6 +98,7 @@ function toRecentSessionRecord(item: ChatHistoryRecord): RecentSessionRecord {
     mode: item.mode,
     personaSlug: item.personaSlug,
     personaName: item.personaName,
+    personaLifecycleState: item.personaLifecycleState,
   };
 }
 
@@ -121,7 +134,16 @@ export function readChatHistory(): ChatHistoryRecord[] {
     ) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     }
-    return parsed;
+    return parsed.map((item) => {
+      const nextItem = { ...item };
+      if (nextItem.personaLifecycleState === "archived") {
+        nextItem.personaName = buildArchivedPersonaLabel(nextItem.personaName);
+      }
+      if (nextItem.initialPersonaLifecycleState === "archived" && nextItem.initialPersonaName) {
+        nextItem.initialPersonaName = buildArchivedPersonaLabel(nextItem.initialPersonaName);
+      }
+      return nextItem;
+    });
   } catch {
     return [];
   }
@@ -181,8 +203,10 @@ export function buildRecentSessionRecord(input: {
   routeMode?: "locked" | "adaptive";
   personaSlug: string;
   personaName: string;
+  personaLifecycleState?: "active" | "archived";
   initialPersonaSlug?: string;
   initialPersonaName?: string;
+  initialPersonaLifecycleState?: "active" | "archived";
   comparePersonaSlugs?: string[];
   question: string;
   title?: string;
@@ -199,8 +223,10 @@ export function buildRecentSessionRecord(input: {
     routeMode: input.routeMode ?? "adaptive",
     personaSlug: input.personaSlug,
     personaName: input.personaName,
+    personaLifecycleState: input.personaLifecycleState ?? "active",
     initialPersonaSlug: input.initialPersonaSlug ?? input.personaSlug,
     initialPersonaName: input.initialPersonaName ?? input.personaName,
+    initialPersonaLifecycleState: input.initialPersonaLifecycleState ?? "active",
     switchCount: 0,
     comparePersonaSlugs: input.comparePersonaSlugs,
     updatedAt: new Date().toISOString(),
@@ -215,8 +241,10 @@ export function upsertChatSession(input: {
   routeMode: "locked" | "adaptive";
   personaSlug: string;
   personaName: string;
+  personaLifecycleState?: "active" | "archived";
   initialPersonaSlug: string;
   initialPersonaName: string;
+  initialPersonaLifecycleState?: "active" | "archived";
   switchCount: number;
   comparePersonaSlugs?: string[];
   question: string;
@@ -237,8 +265,11 @@ export function upsertChatSession(input: {
   nextRecord.routeMode = input.routeMode;
   nextRecord.personaSlug = input.personaSlug;
   nextRecord.personaName = input.personaName;
+  nextRecord.personaLifecycleState = input.personaLifecycleState ?? existing?.personaLifecycleState ?? "active";
   nextRecord.initialPersonaSlug = input.initialPersonaSlug;
   nextRecord.initialPersonaName = input.initialPersonaName;
+  nextRecord.initialPersonaLifecycleState =
+    input.initialPersonaLifecycleState ?? existing?.initialPersonaLifecycleState ?? "active";
   nextRecord.switchCount = input.switchCount;
   nextRecord.comparePersonaSlugs = input.comparePersonaSlugs ?? existing?.comparePersonaSlugs;
   nextRecord.updatedAt = now;
@@ -255,6 +286,34 @@ export function upsertChatSession(input: {
   writeChatHistory(nextItems);
 
   return nextRecord.id;
+}
+
+export function markPersonaArchivedInHistory(personaSlug: string, personaName: string) {
+  const items = readChatHistory();
+  if (!items.length) {
+    return;
+  }
+
+  const archivedLabel = buildArchivedPersonaLabel(personaName);
+  let didChange = false;
+  const nextItems = items.map((item) => {
+    const nextItem = { ...item };
+    if (nextItem.personaSlug === personaSlug) {
+      nextItem.personaName = archivedLabel;
+      nextItem.personaLifecycleState = "archived";
+      didChange = true;
+    }
+    if (nextItem.initialPersonaSlug === personaSlug) {
+      nextItem.initialPersonaName = archivedLabel;
+      nextItem.initialPersonaLifecycleState = "archived";
+      didChange = true;
+    }
+    return nextItem;
+  });
+
+  if (didChange) {
+    writeChatHistory(nextItems);
+  }
 }
 
 export function endChatSession(sessionId: string) {

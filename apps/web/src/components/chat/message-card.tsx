@@ -19,9 +19,9 @@ export type MessageCardProps = {
 export function MessageCard({ compareSessionId, item, question }: MessageCardProps) {
   const titleId = `${item.id}-title`;
   const continueHref = compareSessionId
-    ? `/chat?persona=${item.personaSlug}&compareHistory=${encodeURIComponent(compareSessionId)}`
+    ? `/chat?persona=${item.personaSlug}&compareHistory=${encodeURIComponent(compareSessionId)}&source=compare`
     : question
-    ? `/chat?persona=${item.personaSlug}&q=${encodeURIComponent(question)}`
+    ? `/chat?persona=${item.personaSlug}&q=${encodeURIComponent(question)}&source=compare`
     : `/chat?persona=${item.personaSlug}`;
   const shortName = item.displayName.split("（")[0].split(" (")[0].trim();
 

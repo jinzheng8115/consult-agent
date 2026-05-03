@@ -21,14 +21,19 @@ class RuntimeEngine:
                     current_step=step.name,
                 )
                 step.handler(RuntimeContext(build_id=build_id, job=job))
+        except FileNotFoundError:
+            return
         except Exception as exc:
-            self.store.set_job_state(
-                build_id,
-                status="failed",
-                current_step="failed",
-                error=str(exc),
-            )
-            self.store.append_event(build_id, "failed", str(exc))
+            try:
+                self.store.set_job_state(
+                    build_id,
+                    status="failed",
+                    current_step="failed",
+                    error=str(exc),
+                )
+                self.store.append_event(build_id, "failed", str(exc))
+            except FileNotFoundError:
+                return
 
     def recover_pending_jobs(self, run_inline: bool = False) -> int:
         recovered = 0

@@ -85,7 +85,7 @@ describe("AdvisorBuildForm", () => {
     render(<AdvisorBuildForm onCreated={onCreated} />);
 
     expect(screen.queryByLabelText("聚焦方向")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "补充资料和高级设置" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
 
     fireEvent.change(screen.getByLabelText("想创建谁？"), {
       target: { value: "AI 产品增长顾问" },

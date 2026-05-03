@@ -16,15 +16,15 @@
 
 <br>
 
-**女娲帮你蒸馏任何人的思维方式，让乔布斯、马斯克、芒格、费曼都给你打工。**
+**ai-consult agent 把“顾问 Skill + H5 咨询体验”结合到一起，让你可以直接在网页里创建顾问、提问、单聊、多顾问咨询。**
 
 <br>
 
 [同事.skill](https://github.com/titanwings/colleague-skill) 证明了蒸馏一个人是可行的。<br>
-那何必蒸馏同事？去蒸馏乔布斯、芒格、费曼、马斯克。<br>
-只需输入一个名字，女娲自动完成调研、提炼、验证全流程。
+这个仓库保留了原始蒸馏方法论，同时已经扩展成可直接运行的 ai-consult agent 应用。<br>
+现在你可以输入一个名字或主题，在 Web 里完成顾问创建、调研增强、发布和对话全流程。
 
-[看效果](#效果示例) · [安装](#安装) · [它蒸馏了什么](#女娲蒸馏了什么) · [工作原理](#工作原理) · [不想自己蒸馏？试试 Bloome](#不想自己蒸馏试试-bloome)
+[当前项目状态](#当前项目状态) · [看效果](#效果示例) · [安装](#安装) · [它蒸馏了什么](#女娲蒸馏了什么) · [工作原理](#工作原理)
 
 <br>
 
@@ -39,6 +39,90 @@
 </div>
 
 ---
+
+## 当前项目状态
+
+这个仓库当前的主产品已经是 **ai-consult agent**，不是单纯的原始 `nuwa-skill` 说明页。
+
+当前落地的是一个 H5 顾问咨询应用：
+
+- 首页直接输入问题，系统会先做语义顾问路由
+- 支持单顾问聊天、多顾问咨询、历史记录、顾问发现与顾问详情
+- 支持在 Web 里创建新顾问，并走完整的 advisor research platform 主链路
+- 顾问创建会产出 `research-plan.json`、`research-sources.json`、`research-extractions.json`、`research-signals.json`、`research-score.json`、`research-summary.md`，再生成 `profile.json` / `SKILL.md`
+- `SKILL.md` 生成后会经过一层 Darwin Lite 静态评分与定向优化，尽量减少“模板味”和泛化表达
+- 公开人物与主题顾问默认启用公网 research，自定义/虚构顾问默认只基于用户输入和参考资料生成
+- `/advisor-builds/<job_id>` 会展示研究计划、来源摘要、质量评分、quality warnings，以及降级草稿 / 兜底信息
+- 后续高级研究模式会在这些已落盘的 research assets 之上继续扩展，而不是另起一套创建链路
+- 自定义顾问支持快速编辑、重新调研重建、软删除归档
+- 归档后顾问会从活跃列表移除，但历史记录会继续保留
+- DeepSeek 通过 OpenAI 兼容方式接入，配置写在仓库根目录 `.env`
+
+代码结构：
+
+- `apps/web`：Next.js H5 前端
+- `apps/api`：FastAPI 后端
+- `docs/v1-runbook.md`：当前最准确的本地运行、LLM 配置、顾问创建与生命周期说明
+
+本地启动：
+
+```bash
+pnpm dev
+```
+
+生产部署：
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+常用页面：
+
+- 首页：`http://localhost:3000`
+- 顾问发现：`http://localhost:3000/advisors`
+- 创建顾问：`http://localhost:3000/advisors/new`
+- 历史记录：`http://localhost:3000/history`
+
+说明：下面保留的是原始 skill 项目的历史说明与示例内容，便于继续参考原始蒸馏思路。
+
+## 服务器部署
+
+当前仓库已经补齐 Docker 化部署文件，默认按下面方式部署：
+
+- Web：`13000`
+- API：`18000`
+- SearXNG：如与应用部署在同一台宿主机，容器内默认走 `http://host.docker.internal:8888`
+
+推荐步骤：
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+生产环境建议至少确认这些变量：
+
+```bash
+LLM_PROVIDER=openai
+OPENAI_API_KEY=你的_KEY
+OPENAI_MODEL=deepseek-chat
+OPENAI_BASE_URL=https://api.deepseek.com/v1
+OPENAI_API_FORMAT=chat_completions
+
+DEPLOY_WEB_PORT=13000
+DEPLOY_API_PORT=18000
+NEXT_PUBLIC_API_BASE_URL=http://你的服务器IP:18000
+CORS_ALLOW_ORIGINS=http://你的服务器IP:13000
+
+ADVISOR_CREATION_ENABLED=true
+SEARXNG_BASE_URL=http://host.docker.internal:8888
+```
+
+说明：
+
+- `NEXT_PUBLIC_API_BASE_URL` 会在前端构建时写入产物，线上部署必须显式设置
+- 如果你的 SearXNG 不在同一台宿主机，把 `SEARXNG_BASE_URL` 改成对应的公网或内网地址
+- `examples/custom/` 和 `runtime/` 会作为卷保留，便于保存自定义顾问和运行时产物
 
 ## 效果示例
 
@@ -233,8 +317,13 @@ npx skills add alchaincyf/nuwa-skill
 - 创建顾问默认只需要输入人物、主题或顾问能力；用途、参考链接、适合场景、不适合场景和分类都是可选增强
 - 创建顾问任务支持本地持久化、服务重启恢复、稳定 slug、原子发布和重复发布幂等返回
 - 创建顾问由内部轻量 Agent Runtime 执行，任务状态、事件、artifact 和发布流程已从业务 service 中拆出
+- 创建顾问 research-platform mainline 已接入：workflow 会按 `advisor_classify -> research_plan -> research_extract -> research_synthesize -> profile_generate -> synthesize_skill -> validate` 顺序执行
+- research 阶段会落盘 `research-plan.json`、`research-sources.json`、`research-extractions.json`、`research-signals.json`、`research-score.json`、`research-summary.md`
+- 公网 research 现支持多源聚合：默认纳入 DuckDuckGo，配置 `TAVILY_API_KEY` 后同时纳入 Tavily，配置 `SEARXNG_BASE_URL` 后还可把自建 SearXNG 一起纳入；`SEARXNG_BASE_URL` 支持填写 `http://host:port` 或 `http://host:port/search`，当前测试环境示例为 `http://45.152.66.126:8888`。如果后端未来和 SearXNG 部署在同一台服务器上，可直接使用 `http://127.0.0.1:8888`；如果后端也容器化，通常应改用容器网络内地址，例如 `http://searxng:8080`
+- 三类顾问研究行为已经分流：`public_figure` 偏人物访谈/观点线索，`topic_advisor` 偏官方文档/框架/实践指南，`custom_or_fictional` 默认关闭公网检索
 - 创建顾问会生成增强画像字段：`categories`、`bestFor`、`notBestFor`、`routingKeywords`、`conversationStarters`、`qualityWarnings`
 - 增强画像会用于顾问发现、详情页展示、开场问题、语义路由召回和不适合场景降权
+- build detail 现在会显示研究计划、来源数量与摘要、质量评分、warnings，以及 research / 生成降级提示，作为发布前确认页
 - `/api/chat` 已接入 LLM Runtime
 - LLM provider 当前支持：
   - `stub`
@@ -281,8 +370,9 @@ PYTHONPATH=apps/api pytest apps/api/tests -q
 pnpm --filter web test
 pnpm --filter web exec tsc --noEmit
 pnpm --filter web build
-pnpm --filter web exec playwright test
 ```
+
+说明：上面四条是当前已纳入本轮收口的主线验收；`playwright` E2E 可作为后续补充验证，不计入这次 Task 6 已完成结果。
 
 更完整的本地运行与 LLM 配置说明见 [docs/v1-runbook.md](docs/v1-runbook.md)。
 

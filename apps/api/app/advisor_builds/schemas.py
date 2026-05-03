@@ -18,7 +18,7 @@ class AdvisorBuildCreateRequest(BaseModel):
     not_best_for: list[str] = Field(default_factory=list, max_length=8)
     categories: list[str] = Field(default_factory=list, max_length=5)
 
-    @field_validator("name", "focus", "use_case", "notes")
+    @field_validator("name", "focus", "use_case", "notes", mode="before")
     @classmethod
     def strip_text(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
@@ -62,6 +62,40 @@ class AdvisorBuildEvent(BaseModel):
     message: str
 
 
+class AdvisorBuildResearchPreview(BaseModel):
+    mode: str
+    qualityTier: Literal["strong", "medium", "weak"]
+    sourceCount: int
+    artifacts: list[str] = Field(default_factory=list)
+    plan: dict[str, object] | None = None
+    score: dict[str, object] | None = None
+
+
+class AdvisorBuildDarwinDimension(BaseModel):
+    key: str
+    label: str
+    weight: int | float | None = None
+    rawScore: int | float | None = None
+    weightedScore: int | float | None = None
+    suggestion: str | None = None
+
+
+class AdvisorBuildDarwinReport(BaseModel):
+    enabled: bool | None = None
+    threshold: int | None = None
+    provider: str | None = None
+    attempted: bool | None = None
+    applied: bool | None = None
+    reason: str | None = None
+    error: str | None = None
+    before: dict[str, object] | None = None
+    after: dict[str, object] | None = None
+    mode: str | None = None
+    overallScore: int | float | None = None
+    dimensions: list[AdvisorBuildDarwinDimension] = Field(default_factory=list)
+    weakestDimensions: list[AdvisorBuildDarwinDimension] = Field(default_factory=list)
+
+
 class AdvisorBuildStatus(BaseModel):
     id: str
     status: AdvisorBuildState
@@ -71,6 +105,8 @@ class AdvisorBuildStatus(BaseModel):
     error: str | None = None
     artifact_preview: str | None = None
     profile_preview: dict[str, object] | None = None
+    research_preview: AdvisorBuildResearchPreview | None = None
+    darwin_preview: AdvisorBuildDarwinReport | None = None
     sources: list[AdvisorBuildSource] = Field(default_factory=list)
     validation: AdvisorBuildValidation | None = None
     events: list[AdvisorBuildEvent] = Field(default_factory=list)

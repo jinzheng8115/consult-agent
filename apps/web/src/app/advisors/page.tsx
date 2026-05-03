@@ -53,6 +53,7 @@ export default async function AdvisorsPage({ searchParams }: AdvisorsPageProps =
         initialCompareChoice={initialCompareChoice}
         initialQuestion={initialQuestion}
         initialSelectionMode={initialSelectionMode}
+        showManageLinks
       />
     </main>
   );

@@ -67,43 +67,66 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
 
   return (
     <form className="advisor-build-form" onSubmit={handleSubmit}>
-      <div className="advisor-build-intro">
-        <p>只填第一项也可以开始。系统会自动补齐画像、生成 Skill，并在发布前给你确认。</p>
-      </div>
+      <section className="advisor-build-stage advisor-build-stage-primary">
+        <div className="advisor-build-stage-head">
+          <div>
+            <p className="advisor-build-stage-eyebrow">第一步</p>
+            <h2>先告诉系统，你想生成谁</h2>
+            <p>只填下面两项就可以开始。系统会自动判断是否适合联网研究，并在生成后给你确认。</p>
+          </div>
+          <div className="advisor-build-source-pills">
+            <span>Tavily</span>
+            <span>DuckDuckGo</span>
+            <span>可选 SearXNG</span>
+          </div>
+        </div>
 
-      <div className="advisor-build-field">
-        <label htmlFor="advisor-build-name">想创建谁？</label>
-        <input
-          id="advisor-build-name"
-          onChange={(event) => setName(event.target.value)}
-          placeholder="例如：李想、小红书增长顾问、我的留学申请教练"
-          type="text"
-          value={name}
-        />
-      </div>
+        <div className="advisor-build-intro advisor-build-intro-compact">
+          <p>推荐写法：`人物名（身份说明）`、`主题名 - 场景说明`，例如 `Jeff Cavaliere（油管健身博主）`、`AI 增长顾问 - 面向 SaaS 产品`。</p>
+        </div>
 
-      <div className="advisor-build-field">
-        <label htmlFor="advisor-build-use-case">希望 TA 主要帮你做什么？</label>
-        <textarea
-          id="advisor-build-use-case"
-          onChange={(event) => setUseCase(event.target.value)}
-          placeholder="可选。例如：帮我判断产品方向和用户增长。"
-          rows={3}
-          value={useCase}
-        />
-      </div>
+        <div className="advisor-build-field">
+          <label htmlFor="advisor-build-name">想创建谁？</label>
+          <input
+            id="advisor-build-name"
+            onChange={(event) => setName(event.target.value)}
+            placeholder="例如：李想、Jeff Cavaliere（油管健身博主）、小红书增长顾问"
+            type="text"
+            value={name}
+          />
+        </div>
 
-      <div className="advisor-build-advanced">
+        <div className="advisor-build-field">
+          <label htmlFor="advisor-build-use-case">希望 TA 主要帮你做什么？</label>
+          <textarea
+            id="advisor-build-use-case"
+            onChange={(event) => setUseCase(event.target.value)}
+            placeholder="可选。例如：帮我判断产品方向、拆解训练计划、优化内容增长。"
+            rows={3}
+            value={useCase}
+          />
+        </div>
+      </section>
+
+      <div className="advisor-build-advanced advisor-build-stage advisor-build-stage-secondary">
         <button
           aria-expanded={showAdvanced}
           className="advisor-build-advanced-toggle"
           onClick={() => setShowAdvanced((current) => !current)}
           type="button"
         >
-          补充资料和高级设置
+          {showAdvanced ? "收起补充资料和高级设置" : "展开补充资料和高级设置"}
         </button>
         {showAdvanced ? (
           <div className="advisor-build-advanced-panel">
+            <div className="advisor-build-stage-head advisor-build-stage-head-inline">
+              <div>
+                <p className="advisor-build-stage-eyebrow">第二步</p>
+                <h2>补充研究线索</h2>
+                <p>这部分不是必须，但会明显提升人物还原度、适用边界和路由关键词质量。</p>
+              </div>
+            </div>
+
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-focus">聚焦方向</label>
               <input

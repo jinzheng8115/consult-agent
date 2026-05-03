@@ -8,6 +8,7 @@ const pushMock = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
+    refresh: vi.fn(),
   }),
 }));
 
@@ -164,6 +165,22 @@ describe("ChatPage", () => {
       (screen.getByRole("textbox", { name: "继续说说你的情况" }) as HTMLInputElement).value,
     ).toBe("");
     expect(requestAdvisorAnswer).not.toHaveBeenCalled();
+  });
+
+  it("shows return to advisor detail when chat is opened from persona detail", async () => {
+    render(
+      await ChatPage({
+        searchParams: Promise.resolve({
+          persona: "steve-jobs",
+          source: "persona-detail",
+        }),
+      }),
+    );
+
+    expect(screen.getByRole("link", { name: "返回顾问详情" }).getAttribute("href")).toBe(
+      "/personas/steve-jobs",
+    );
+    expect(screen.getByText("从顾问详情进入")).toBeTruthy();
   });
 
   it("clears the composer immediately while the advisor is thinking", async () => {
@@ -511,6 +528,9 @@ describe("ChatPage", () => {
     await waitFor(() => {
       expect(screen.getByText("从多顾问咨询转来")).toBeTruthy();
     });
+    expect(screen.getByRole("link", { name: "返回多顾问咨询" }).getAttribute("href")).toBe(
+      "/compare?history=compare-session",
+    );
     expect(screen.getByText("我该怎么比较不同顾问的建议？")).toBeTruthy();
     expect(screen.getByText("先看产品取舍，不要同时追太多目标。")).toBeTruthy();
     expect(screen.getByText("第二轮我该先看哪个角度？")).toBeTruthy();

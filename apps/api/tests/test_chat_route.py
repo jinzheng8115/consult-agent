@@ -1,10 +1,12 @@
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from app.advisor_router.schemas import RoutingDecision
 from app.main import app
+from app.personas.service import PersonaSummary
 
 
 client = TestClient(app)
@@ -13,6 +15,47 @@ client = TestClient(app)
 def _force_stub_provider() -> None:
     os.environ["LLM_PROVIDER"] = "stub"
     os.environ["LLM_MODEL"] = "stub-advisor-v1"
+
+
+def _patch_builtin_routing_personas(monkeypatch) -> None:
+    personas = [
+        PersonaSummary(
+            name="Naval Ravikant",
+            slug="naval",
+            summary="长期选择、职业方向与人生策略。",
+        ),
+        PersonaSummary(
+            name="Steve Jobs",
+            slug="steve-jobs",
+            summary="产品取舍、体验判断与品牌定位。",
+        ),
+        PersonaSummary(
+            name="Paul Graham",
+            slug="paul-graham",
+            summary="创业、用户需求与增长建设。",
+        ),
+        PersonaSummary(
+            name="Andrej Karpathy",
+            slug="andrej-karpathy",
+            summary="AI 工程、模型训练与技术路线。",
+        ),
+        PersonaSummary(
+            name="Feynman",
+            slug="feynman",
+            summary="复杂概念解释与第一性理解。",
+        ),
+    ]
+    persona_lookup = {
+        persona.slug: SimpleNamespace(
+            name=persona.name,
+            slug=persona.slug,
+            summary=persona.summary,
+        )
+        for persona in personas
+    }
+    monkeypatch.setattr("app.advisor_router.profiles.list_personas", lambda: personas)
+    monkeypatch.setattr("app.chat.router.list_personas", lambda: personas)
+    monkeypatch.setattr("app.chat.router.get_persona", lambda slug: persona_lookup.get(slug))
 
 
 def test_chat_route_returns_framework_payload():
@@ -193,8 +236,9 @@ def test_chat_route_generates_follow_up_suggestions_with_llm():
     assert generator_mock.call_args.kwargs["advisor_name"] == "Andrej Karpathy 思维操作系统"
 
 
-def test_chat_route_can_switch_persona_for_adaptive_session():
+def test_chat_route_can_switch_persona_for_adaptive_session(monkeypatch):
     _force_stub_provider()
+    _patch_builtin_routing_personas(monkeypatch)
     response = client.post(
         "/api/chat",
         json={
@@ -219,8 +263,9 @@ def test_chat_route_can_switch_persona_for_adaptive_session():
     assert response.json()["switchReason"]
 
 
-def test_chat_route_can_suggest_persona_for_locked_session():
+def test_chat_route_can_suggest_persona_for_locked_session(monkeypatch):
     _force_stub_provider()
+    _patch_builtin_routing_personas(monkeypatch)
     response = client.post(
         "/api/chat",
         json={

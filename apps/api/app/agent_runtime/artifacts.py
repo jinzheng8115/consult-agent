@@ -117,14 +117,17 @@ class ArtifactStore:
 
         build_ids: list[str] = []
         for job_path in sorted(self.root.glob("*/job.json")):
+            build_id = job_path.parent.name
             try:
                 job = RuntimeJob.model_validate(
                     json.loads(job_path.read_text(encoding="utf-8"))
                 )
             except (OSError, json.JSONDecodeError, ValueError):
                 continue
+            if job.id != build_id:
+                continue
             if job.status in {"queued", "running"}:
-                build_ids.append(job.id)
+                build_ids.append(build_id)
         return build_ids
 
     def _safe_path(self, *parts: str) -> Path:

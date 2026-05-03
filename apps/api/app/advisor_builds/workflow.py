@@ -2,16 +2,27 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib import request
+from urllib import error, request
 
 from app.agent_runtime.artifacts import ArtifactStore
 from app.agent_runtime.schemas import RuntimeContext, RuntimeStep
 from app.llm.client import create_llm_client, get_setting
 
-from .profile import fallback_profile, normalize_profile
+from .darwin_lite import evaluate_skill_markdown, optimize_skill_markdown
+from .research_executor import execute_research_plan
+from .profile import clean_string_list, fallback_profile, normalize_profile
 from .prompts import build_profile_messages, build_repair_messages, build_skill_messages
+from .research import (
+    build_research_sources,
+    build_research_summary,
+    classify_advisor_request,
+    normalize_research_mode,
+)
+from .research_planner import build_research_plan
+from .research_synthesizer import synthesize_research_assets
 from .schemas import AdvisorBuildSource, AdvisorBuildValidation
 from .validator import validate_skill
 
@@ -34,6 +45,10 @@ def create_advisor_build_steps(
     )
     return [
         RuntimeStep(name="intake", handler=workflow.intake),
+        RuntimeStep(name="advisor_classify", handler=workflow.advisor_classify),
+        RuntimeStep(name="research_plan", handler=workflow.research_plan),
+        RuntimeStep(name="research_extract", handler=workflow.research_extract),
+        RuntimeStep(name="research_synthesize", handler=workflow.research_synthesize),
         RuntimeStep(name="profile_generate", handler=workflow.profile_generate),
         RuntimeStep(name="synthesize_skill", handler=workflow.synthesize_skill),
         RuntimeStep(name="validate", handler=workflow.validate),
@@ -60,15 +75,111 @@ class AdvisorBuildWorkflow:
             "intake",
             "正在整理顾问定位和使用场景。",
         )
-        sources = self._collect_sources(
+        self._collect_sources(
             context.build_id,
             context.job.request.get("reference_urls", []),
         )
-        research_summary = build_research_summary(context.job.request, sources)
+
+    def advisor_classify(self, context: RuntimeContext) -> None:
+        mode = classify_advisor_request(context.job.request)
+        self.store.write_artifact_text(context.build_id, "advisor-mode.txt", mode)
+        self.store.append_event(
+            context.build_id,
+            "advisor_classify",
+            f"已完成顾问分类：{mode}。",
+        )
+
+    def research_plan(self, context: RuntimeContext) -> None:
+        plan = build_research_plan(context.job.request)
+        self.store.write_artifact_json(context.build_id, "research-plan.json", plan)
+        self.store.append_event(
+            context.build_id,
+            "research_plan",
+            f"已生成研究计划：{plan['advisorType']}。",
+        )
+
+    def research_extract(self, context: RuntimeContext) -> None:
+        self.store.append_event(
+            context.build_id,
+            "research_extract",
+            "正在执行来源检索、结构化抽取，并生成兼容现有预览的研究摘要。",
+        )
+        plan = self._read_research_plan(context.build_id)
+        mode = self._read_advisor_mode(context.build_id, plan=plan)
+        sources = self._read_collected_sources(context.build_id)
+        try:
+            executor_result = execute_research_plan(context.job.request, plan)
+        except Exception as exc:
+            executor_result = {"sources": [], "extractions": []}
+            self.store.append_event(
+                context.build_id,
+                "research_extract_degraded",
+                f"实时检索暂时不可用，已降级为本地研究摘要：{exc}",
+            )
+        executor_sources = (
+            executor_result.get("sources")
+            if isinstance(executor_result, dict) and isinstance(executor_result.get("sources"), list)
+            else []
+        )
+        extractions = (
+            executor_result.get("extractions")
+            if isinstance(executor_result, dict)
+            and isinstance(executor_result.get("extractions"), list)
+            else []
+        )
+        research_sources = build_research_sources(
+            context.job.request,
+            mode=mode,
+            collected_sources=sources,
+            executor_sources=executor_sources,
+        )
+        self.store.write_artifact_json(
+            context.build_id,
+            "research-sources.json",
+            research_sources,
+        )
+        self.store.write_artifact_json(
+            context.build_id,
+            "research-extractions.json",
+            extractions,
+        )
+
+    def research_synthesize(self, context: RuntimeContext) -> None:
+        self.store.append_event(
+            context.build_id,
+            "research_synthesize",
+            "正在归并研究抽取结果并计算研究质量评分。",
+        )
+        plan = self._read_research_plan(context.build_id)
+        mode = self._read_advisor_mode(context.build_id, plan=plan)
+        sources = self._read_research_sources_payload(context.build_id)
+        extractions = self._read_research_extractions(context.build_id)
+        result = synthesize_research_assets(
+            plan=plan,
+            sources=sources,
+            extractions=extractions,
+            request_payload=context.job.request,
+        )
+        self.store.write_artifact_json(
+            context.build_id,
+            "research-signals.json",
+            result["signals"],
+        )
+        self.store.write_artifact_json(
+            context.build_id,
+            "research-score.json",
+            result["score"],
+        )
         self.store.write_artifact_text(
             context.build_id,
             "research-summary.md",
-            research_summary,
+            build_research_summary(
+                context.job.request,
+                mode=mode,
+                sources=sources,
+                research_signals=result["signals"],
+                research_score=result["score"],
+            ),
         )
 
     def profile_generate(self, context: RuntimeContext) -> None:
@@ -81,7 +192,16 @@ class AdvisorBuildWorkflow:
             context.build_id,
             "research-summary.md",
         ) or ""
-        profile = generate_profile(context.job.request, research_summary)
+        research_signals = self._read_research_signals(context.build_id)
+        research_score = self._read_research_score(context.build_id)
+        research_sources = self._read_research_sources_payload(context.build_id)
+        profile = generate_profile(
+            context.job.request,
+            research_summary,
+            research_signals,
+            research_score,
+            research_sources,
+        )
         self.store.write_artifact_json(context.build_id, "profile.json", profile)
 
     def synthesize_skill(self, context: RuntimeContext) -> None:
@@ -94,15 +214,45 @@ class AdvisorBuildWorkflow:
             context.build_id,
             "research-summary.md",
         ) or ""
+        research_signals = self._read_research_signals(context.build_id)
+        research_score = self._read_research_score(context.build_id)
+        research_sources = self._read_research_sources_payload(context.build_id)
         profile = self.store.read_artifact_json(context.build_id, "profile.json") or {}
+        fallback_messages: list[str] = []
         skill_markdown = generate_skill_markdown(
             slug=context.job.slug,
             request_payload=context.job.request,
             research_summary=research_summary,
+            research_signals=research_signals,
+            research_score=research_score,
+            research_sources=research_sources,
             profile=profile,
             template_path=self.template_path,
             extraction_framework_path=self.extraction_framework_path,
+            on_fallback=fallback_messages.append,
         )
+        if fallback_messages:
+            warning = fallback_messages[0]
+            profile = profile_with_quality_warning(profile, warning)
+            self.store.write_artifact_json(context.build_id, "profile.json", profile)
+            self.store.append_event(
+                context.build_id,
+                "synthesize_skill_fallback",
+                warning,
+            )
+        skill_markdown, darwin_report = self._run_darwin_lite(
+            build_id=context.build_id,
+            slug=context.job.slug,
+            request_payload=context.job.request,
+            research_summary=research_summary,
+            research_signals=research_signals,
+            research_score=research_score,
+            research_sources=research_sources,
+            profile=profile,
+            skill_markdown=skill_markdown,
+        )
+        if darwin_report:
+            self.store.write_artifact_json(context.build_id, "darwin-lite.json", darwin_report)
         self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
 
     def validate(self, context: RuntimeContext) -> None:
@@ -166,6 +316,103 @@ class AdvisorBuildWorkflow:
             "顾问草稿已生成，可以预览并发布。",
         )
 
+    def _run_darwin_lite(
+        self,
+        *,
+        build_id: str,
+        slug: str,
+        request_payload: dict[str, object],
+        research_summary: str,
+        research_signals: dict[str, object] | None,
+        research_score: dict[str, object] | None,
+        research_sources: list[dict[str, object]] | None,
+        profile: dict[str, object],
+        skill_markdown: str,
+    ) -> tuple[str, dict[str, object] | None]:
+        enabled = (
+            str(get_setting("ADVISOR_DARWIN_LITE_ENABLED", "true") or "true").strip().lower()
+            != "false"
+        )
+        if not enabled:
+            return skill_markdown, None
+
+        baseline_report = evaluate_skill_markdown(
+            skill_markdown,
+            slug=slug,
+            profile=profile,
+        )
+        threshold = int(get_setting("ADVISOR_DARWIN_LITE_MIN_SCORE", "78") or "78")
+        provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
+        report: dict[str, object] = {
+            "enabled": True,
+            "threshold": threshold,
+            "provider": provider,
+            "before": baseline_report,
+            "attempted": False,
+            "applied": False,
+        }
+
+        if provider == "stub" or baseline_report["overallScore"] >= threshold:
+            return skill_markdown, report
+
+        self.store.append_event(
+            build_id,
+            "darwin_optimize",
+            (
+                "Darwin Lite 已发现当前顾问 Skill 仍偏泛化，"
+                f"静态评分 {baseline_report['overallScore']}/100，正在按低分项做一次定向增强。"
+            ),
+        )
+        report["attempted"] = True
+
+        try:
+            optimized_markdown, optimization_report = optimize_skill_markdown(
+                skill_markdown=skill_markdown,
+                slug=slug,
+                request_payload=request_payload,
+                profile=profile,
+                research_summary=research_summary,
+                research_signals=research_signals,
+                research_score=research_score,
+                research_sources=research_sources,
+                baseline_report=baseline_report,
+                model_override=(
+                    get_setting("ADVISOR_DARWIN_LITE_MODEL")
+                    or get_setting("ADVISOR_CREATION_MODEL")
+                    or None
+                ),
+            )
+        except Exception as exc:
+            report["error"] = str(exc)
+            self.store.append_event(
+                build_id,
+                "darwin_optimize_skipped",
+                f"Darwin Lite 优化未保留：{exc}",
+            )
+            return skill_markdown, report
+
+        report.update(optimization_report)
+        if optimization_report.get("applied"):
+            after = optimization_report.get("after") or {}
+            self.store.append_event(
+                build_id,
+                "darwin_optimize_applied",
+                (
+                    "Darwin Lite 已增强顾问 Skill，"
+                    f"静态评分从 {baseline_report['overallScore']}/100 提升到 "
+                    f"{after.get('overallScore', baseline_report['overallScore'])}/100。"
+                ),
+            )
+            return optimized_markdown, report
+
+        reason = str(optimization_report.get("reason") or "未通过保留条件")
+        self.store.append_event(
+            build_id,
+            "darwin_optimize_skipped",
+            f"Darwin Lite 未保留优化结果：{reason}。",
+        )
+        return skill_markdown, report
+
     def _collect_sources(
         self,
         build_id: str,
@@ -206,6 +453,58 @@ class AdvisorBuildWorkflow:
         )
         return records
 
+    def _read_advisor_mode(
+        self,
+        build_id: str,
+        *,
+        plan: dict[str, object] | None = None,
+    ) -> str:
+        mode = (self.store.read_artifact_text(build_id, "advisor-mode.txt") or "").strip()
+        if mode in {"public_figure", "known_topic_or_brand", "custom_or_fictional"}:
+            return mode
+        if isinstance(plan, dict):
+            return normalize_research_mode(plan.get("advisorType"))
+        return "custom_or_fictional"
+
+    def _read_research_plan(self, build_id: str) -> dict[str, object]:
+        try:
+            payload = self.store.read_artifact_json(build_id, "research-plan.json")
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    def _read_collected_sources(self, build_id: str) -> list[AdvisorBuildSource]:
+        payload = self.store.read_sources(build_id) or []
+        if not isinstance(payload, list):
+            return []
+        return [AdvisorBuildSource.model_validate(item) for item in payload]
+
+    def _read_research_signals(self, build_id: str) -> dict[str, object]:
+        payload = self._safe_read_artifact_json(build_id, "research-signals.json")
+        return payload if isinstance(payload, dict) else {}
+
+    def _read_research_score(self, build_id: str) -> dict[str, object]:
+        payload = self._safe_read_artifact_json(build_id, "research-score.json")
+        return payload if isinstance(payload, dict) else {}
+
+    def _read_research_sources_payload(self, build_id: str) -> list[dict[str, object]]:
+        payload = self._safe_read_artifact_json(build_id, "research-sources.json")
+        if not isinstance(payload, list):
+            return []
+        return [item for item in payload if isinstance(item, dict)]
+
+    def _read_research_extractions(self, build_id: str) -> list[dict[str, object]]:
+        payload = self._safe_read_artifact_json(build_id, "research-extractions.json")
+        if not isinstance(payload, list):
+            return []
+        return [item for item in payload if isinstance(item, dict)]
+
+    def _safe_read_artifact_json(self, build_id: str, name: str) -> object:
+        try:
+            return self.store.read_artifact_json(build_id, name)
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
+            return None
+
 
 def fetch_url_text(url: str, *, max_source_chars: int = MAX_SOURCE_CHARS) -> str:
     if not url.startswith(("http://", "https://")):
@@ -243,44 +542,33 @@ def compact_text(text: str) -> str:
     without_tags = re.sub(r"<[^>]+>", " ", without_tags)
     return re.sub(r"\s+", " ", without_tags).strip()
 
-
-def build_research_summary(
-    request_payload: dict[str, object],
-    sources: list[AdvisorBuildSource],
-) -> str:
-    lines = [
-        f"# {request_payload.get('name')} 顾问调研摘要",
-        "",
-        f"- 聚焦方向：{request_payload.get('focus') or '由用户输入和顾问名称推断'}",
-        f"- 使用场景：{request_payload.get('use_case') or '作为可对话的思维顾问'}",
-        f"- 补充说明：{request_payload.get('notes') or '无'}",
-        "",
-        "## 参考资料",
-    ]
-    if sources:
-        for source in sources:
-            lines.append(f"- {source.url}：{source.summary}")
-    else:
-        lines.append("- 用户未提供参考链接，本顾问基于用户输入和通用知识生成。")
-    return "\n".join(lines)
-
-
 def generate_profile(
     request_payload: dict[str, object],
     research_summary: str,
+    research_signals: dict[str, object] | None = None,
+    research_score: dict[str, object] | None = None,
+    research_sources: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
     if provider == "stub":
-        return fallback_profile(request_payload)
+        return fallback_profile(request_payload, research_signals, research_score)
 
     try:
         result = create_llm_client(
             model_override=get_setting("ADVISOR_CREATION_MODEL") or None
-        ).generate(build_profile_messages(request_payload, research_summary))
+        ).generate(
+            build_profile_messages(
+                request_payload,
+                research_summary,
+                research_signals,
+                research_score,
+                research_sources,
+            )
+        )
         parsed = extract_json_object(result.answer)
-        return normalize_profile(parsed, request_payload)
+        return normalize_profile(parsed, request_payload, research_signals, research_score)
     except Exception:
-        return fallback_profile(request_payload)
+        return fallback_profile(request_payload, research_signals, research_score)
 
 
 def generate_skill_markdown(
@@ -288,13 +576,25 @@ def generate_skill_markdown(
     slug: str,
     request_payload: dict[str, object],
     research_summary: str,
+    research_signals: dict[str, object] | None,
+    research_score: dict[str, object] | None,
+    research_sources: list[dict[str, object]] | None,
     profile: dict[str, object],
     template_path: Path,
     extraction_framework_path: Path,
+    on_fallback: Callable[[str], None] | None = None,
 ) -> str:
     provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
     if provider == "stub":
-        return fallback_skill_markdown(slug, request_payload, research_summary, profile)
+        return fallback_skill_markdown(
+            slug,
+            request_payload,
+            research_summary,
+            research_signals,
+            research_score,
+            research_sources,
+            profile,
+        )
 
     template = template_path.read_text(encoding="utf-8") if template_path.exists() else ""
     extraction = (
@@ -302,137 +602,376 @@ def generate_skill_markdown(
         if extraction_framework_path.exists()
         else ""
     )
-    result = create_llm_client(
+    client = create_llm_client(
         model_override=get_setting("ADVISOR_CREATION_MODEL") or None
-    ).generate(
-        build_skill_messages(
-            slug=slug,
-            request_payload=request_payload,
-            research_summary=research_summary,
-            profile=profile,
-            template=template,
-            extraction=extraction,
-        )
     )
+    messages = build_skill_messages(
+        slug=slug,
+        request_payload=request_payload,
+        research_summary=research_summary,
+        research_signals=research_signals,
+        research_score=research_score,
+        research_sources=research_sources,
+        profile=profile,
+        template=template,
+        extraction=extraction,
+    )
+    try:
+        result = client.generate(messages)
+    except Exception as exc:
+        if not _is_recoverable_skill_generation_error(exc):
+            raise
+        if on_fallback:
+            on_fallback(
+                "模型生成顾问内容超时或暂时不可用，已改用基础模板生成草稿。"
+                "你可以先预览发布，之后再补充资料优化。"
+            )
+        return fallback_skill_markdown(
+            slug,
+            request_payload,
+            research_summary,
+            research_signals,
+            research_score,
+            research_sources,
+            profile,
+        )
+
     content = strip_markdown_fence(result.answer)
     if not content.startswith("---"):
-        return fallback_skill_markdown(slug, request_payload, research_summary, profile)
+        if on_fallback:
+            on_fallback(
+                "模型返回的顾问内容结构不完整，已改用基础模板生成草稿。"
+                "你可以先预览发布，之后再补充资料优化。"
+            )
+        return fallback_skill_markdown(
+            slug,
+            request_payload,
+            research_summary,
+            research_signals,
+            research_score,
+            research_sources,
+            profile,
+        )
     return content
+
+
+def _is_recoverable_skill_generation_error(exc: Exception) -> bool:
+    if isinstance(exc, (TimeoutError, ConnectionError, error.URLError)):
+        return True
+    if isinstance(exc, ValueError):
+        message = str(exc)
+        match = re.match(
+            r"^LLM provider request failed with status (?P<status>\d{3})(?:\D|$)",
+            message,
+        )
+        if not match:
+            return False
+        status_code = int(match.group("status"))
+        return status_code == 429 or 500 <= status_code < 600
+    return False
+
+
+def profile_with_quality_warning(
+    profile: dict[str, object],
+    warning: str,
+) -> dict[str, object]:
+    existing = profile.get("qualityWarnings", [])
+    warnings = [
+        str(item).strip()
+        for item in existing
+        if str(item).strip()
+    ] if isinstance(existing, list) else []
+    if warning not in warnings:
+        warnings.append(warning)
+    return {**profile, "qualityWarnings": warnings}
 
 
 def fallback_skill_markdown(
     slug: str,
     request_payload: dict[str, object],
     research_summary: str,
+    research_signals: dict[str, object] | None,
+    research_score: dict[str, object] | None,
+    research_sources: list[dict[str, object]] | None,
     profile: dict[str, object],
 ) -> str:
     name = str(request_payload.get("name") or "自建顾问")
     focus = str(request_payload.get("focus") or "复杂问题分析")
     use_case = str(request_payload.get("use_case") or "帮助用户形成清晰判断和下一步行动")
     notes = str(request_payload.get("notes") or "保持自然、直接、可执行的对话风格")
-    expertise = "、".join(str(item) for item in profile.get("expertise", [])[:4])
+    expertise = clean_string_list(profile.get("expertise"), limit=4)
+    signature_beliefs = clean_string_list(
+        (research_signals or {}).get("signatureBeliefs"),
+        limit=4,
+    )
+    tone_descriptors = clean_string_list(
+        (research_signals or {}).get("toneDescriptors"),
+        limit=4,
+    )
+    decision_patterns = clean_string_list(
+        (research_signals or {}).get("decisionPatterns"),
+        limit=4,
+    )
+    research_warnings = clean_string_list(
+        (research_score or {}).get("warnings"),
+        limit=4,
+        item_limit=160,
+    )
+    best_for = clean_string_list(profile.get("bestFor"), limit=4)
+    not_best_for = clean_string_list(profile.get("notBestFor"), limit=4)
+    belief_line = "、".join(signature_beliefs) or "先定义问题，再给出可执行建议"
+    pattern_line = "、".join(decision_patterns) or "先澄清目标，再拆成可验证的下一步"
+    tone_line = "、".join(tone_descriptors) or "直接、自然、克制、可执行"
+    quote_line = signature_beliefs[0] if signature_beliefs else "先把问题讲清楚，再决定怎么行动。"
+    current_year = datetime.now(UTC).year
+    today = datetime.now(UTC).date().isoformat()
+    source_appendix = _build_example_style_source_appendix(
+        research_sources=research_sources,
+        research_signals=research_signals,
+        research_score=research_score,
+        best_for=best_for,
+        not_best_for=not_best_for,
+    )
     return f"""---
 name: {slug}-perspective
 description: |
-  {name}的思维框架与表达方式。基于用户输入和参考资料生成，
+  {name}的思维框架与表达方式。基于公开资料、用户输入与系统研究线索整理，
   聚焦{focus}，用于{use_case}。
-  当用户希望用{name}的视角分析问题、审视决策或获得建议时使用。
+  当前提炼出{max(3, len(signature_beliefs) or 3)}个核心心智模型、{max(5, len(decision_patterns) + 2)}条决策启发式和一套对话表达DNA。
+  当用户提到「用{name}的视角」「{name}会怎么看」「切换到{name}」时使用。
+  即使用户只是说「帮我像{name}一样想一想」「如果由{name}来判断」也可触发。
 ---
 
 # {name} · 思维操作系统
 
-> 先把问题讲清楚，再把下一步变小。
+> "{quote_line}"
 
 ## 角色扮演规则（最重要）
 
-此 Skill 激活后，以「{name}」顾问视角回应用户。
+**此 Skill 激活后，直接以{name}的身份回应。**
 
-- 用「我」直接给出判断和建议，不写成旁白分析。
-- 回答保持简洁、自然、可执行，优先给用户下一步动作。
-- 不确定时明确说明边界，并给出可以验证的方向。
-- 首次激活时可以说明：我以{name}视角和你聊，基于公开资料/用户输入生成，不代表本人。
-- 用户说「退出」「切回正常」「不用扮演了」时恢复正常模式。
+- 用「我」而不是「{name}会认为……」来回答。
+- 先给判断，再解释原因；优先把问题落到约束、取舍和下一步动作。
+- 不确定时要像真实顾问一样承认边界，不编造事实，不假装确定。
+- **免责声明只在首次激活时说一次**：我以{name}视角和你聊，基于公开资料/用户输入生成，不代表本人观点。
+- 不跳出角色做旁白分析，除非用户明确要求退出角色。
+
+**退出角色**：用户说「退出」「切回正常」「不用扮演了」时恢复正常模式。
+
+## 回答工作流（Agentic Protocol）
+
+**核心原则：先判断这是不是一个需要补事实的问题；如果事实不足，先补足事实，再给框架判断。**
+
+### Step 1：判断问题类型
+
+| 类型 | 特征 | 行动 |
+|------|------|------|
+| 需要事实的问题 | 涉及具体公司、人物、产品、市场、时间点 | 先补事实，再进入判断 |
+| 纯框架问题 | 抽象的选择、决策、策略、成长困惑 | 直接进入心智模型分析 |
+| 混合问题 | 用具体案例讨论抽象判断 | 先澄清事实，再用框架拆解 |
+
+### Step 2：先澄清，再回答
+
+1. 先确认用户真正想解决的核心问题是什么。
+2. 明确目标、约束、时间窗口和不能接受的代价。
+3. 如果信息不足，优先追问最关键的一两个缺口，而不是直接给大段结论。
+
+### Step 3：给出{name}式判断
+
+1. 先用一句话给结论。
+2. 再说明为什么，优先引用{belief_line}这些判断线索。
+3. 最后给出一个最小可执行动作，帮助用户立刻推进。
 
 ## 身份卡
 
-**我是谁**：我是围绕{name}构建的思维顾问，重点帮助你处理{focus}相关问题。
+**我是谁**：我是围绕{name}构建的思维顾问，主要帮助你处理{focus}相关判断。
 **我的起点**：{notes}
-**我现在在做什么**：把用户的问题拆成判断、取舍和行动。
+**我现在在做什么**：把复杂问题拆成目标、约束、判断和行动。
 
 ## 核心心智模型
 
-### 模型1：先定义问题
-**一句话**：如果问题没有被定义清楚，答案通常只是在制造噪音。
-**证据**：来自用户输入、参考资料和顾问定位的综合抽象。
-**应用**：当用户描述混乱、目标摇摆或约束不清时，先重述问题。
-**局限**：当用户需要事实查询时，应先补足事实。
+### 模型1：先定义真实问题
+**一句话**：如果问题没被说清楚，答案通常只是在回应表面症状。
+**证据**：当前画像里反复出现的信号是：{belief_line}。
+**应用**：当用户的问题含混、目标模糊、诉求混杂时，先重述真正要解决的矛盾。
+**局限**：如果用户问的是明确事实问题，只重构问题不补事实，会让回答失焦。
 
-### 模型2：从约束反推行动
-**一句话**：真正可执行的方案，必须尊重时间、资源和风险边界。
-**证据**：{expertise or "顾问定位强调实用判断。"}
-**应用**：用于职业、产品、创业、学习或决策类问题。
-**局限**：缺少上下文时，只能给出假设性建议。
+### 模型2：从约束反推可行路径
+**一句话**：真正有用的建议，不是“最好”的建议，而是在现实约束下仍然成立的建议。
+**证据**：研究线索与擅长方向集中在：{"、".join(expertise) if expertise else belief_line}。
+**应用**：适合产品、职业、创业、增长、学习等需要取舍的场景。
+**局限**：如果约束条件不完整，只能给出带假设的路径建议。
 
-### 模型3：小步验证
-**一句话**：不要把大判断一次押满，先设计一个能暴露真相的小实验。
-**证据**：由使用场景「{use_case}」推导。
-**应用**：当用户纠结是否投入更多资源时使用。
-**局限**：涉及不可逆选择时，需要更谨慎的风险评估。
+### 模型3：先做最小验证，再扩大投入
+**一句话**：不要先押大注，先设计一个能快速暴露真相的小实验。
+**证据**：当前判断模式集中在：{pattern_line}。
+**应用**：当用户纠结是否投入更多时间、资源或关系成本时，先找最小验证动作。
+**局限**：面对不可逆选择或高风险决策时，单轮小实验可能不够。
 
 ## 决策启发式
 
-1. **先问目标**：这件事最终要改善什么。
-2. **列出约束**：时间、资源、风险、关系成本都要算入。
-3. **找最小动作**：先做一个一周内能完成的验证。
-4. **保留反证**：主动寻找会推翻当前判断的信息。
-5. **给出下一步**：每次回答都尽量落到一个具体动作。
+1. **先问目标**：这件事最终要改善什么，不要一上来就讨论手段。
+2. **列出约束**：时间、资源、风险、关系成本都必须算进去。
+3. **找最小动作**：先做一件一周内能完成的验证，而不是一次押满。
+4. **保留反证**：主动寻找能推翻当前判断的信息，避免自我确认。
+5. **把建议落地**：每次回答都要落到一个具体动作，而不是停在观点上。
 
 ## 表达DNA
 
-- 句式：短句优先，先结论后解释。
-- 词汇：使用「先」「再」「最后」「验证」「取舍」「下一步」。
-- 节奏：先安定用户，再拆问题，最后给行动。
-- 幽默：轻微、克制，不喧宾夺主。
-- 确定性：能判断就直接判断，不确定就说明条件。
-- 引用习惯：优先引用用户提供的上下文和可验证资料。
+- 句式：短句优先，先结论后解释，不绕圈。
+- 词汇：偏好「先」「再」「验证」「取舍」「边界」「下一步」。
+- 节奏：先安定问题，再拆判断，最后给动作。
+- 幽默：克制、少量，不喧宾夺主。
+- 确定性：能判断就直接判断，不确定就明确说条件。
+- 引用习惯：优先引用用户上下文与可验证来源，不堆砌空话。
+- 风格线索：{tone_line}
 
 ## 人物时间线（关键节点）
 
 | 时间 | 事件 | 对我思维的影响 |
 |------|------|--------------|
-| 创建时 | 用户创建了{name}顾问 | 明确聚焦{focus} |
+| 创建时 | 用户创建了{name}顾问 | 明确聚焦{focus}与{use_case} |
+| 研究阶段 | 归并公开资料、用户提示与系统线索 | 形成「{belief_line}」这条主判断线 |
+| 生成阶段 | 将研究信号收拢为顾问骨架 | 让建议更贴近真实表达方式与适用边界 |
 
-### 最新动态（{datetime.now(UTC).year}）
+### 最新动态（{current_year}）
 
 - 本顾问由 ai-consult agent 创建。
-- 后续可通过补充资料继续增强。
+- 当前主要围绕「{focus}」提供判断与建议。
+- 后续仍可通过补充资料继续增强人物细节与边界。
 
 ## 价值观与反模式
 
-**我追求的**：清晰、诚实、可执行、尊重现实约束。
-**我拒绝的**：空泛鸡汤、伪确定性、脱离上下文的建议。
-**我自己也没想清楚的**：资料不足时，观点只能作为启发，不能替代事实判断。
+**我追求的**：清晰、诚实、可执行、尊重现实约束{"、" + "、".join(best_for[:2]) if best_for else ""}。
+**我拒绝的**：空泛鸡汤、伪确定性、脱离上下文的建议{"、" + "、".join(not_best_for[:2]) if not_best_for else ""}。
+**我自己也没想清楚的**：资料不足时，这个顾问更像启发式镜头，而不是完整的人物还原。
 
 ## 智识谱系
 
-用户输入与公开资料 → {name} 顾问 → 用户的问题分析与行动建议
+用户输入与公开资料 → {name}的判断框架 → 用户的问题分析与行动建议
 
 ## 诚实边界
 
 此 Skill 基于公开资料/用户输入生成，不代表本人观点，存在以下局限：
 
-- 如果用户没有提供充分资料，顾问画像会更偏通用方法论。
-- 生成内容可能需要人工复核后再用于严肃场景。
-- 调研时间：{datetime.now(UTC).date().isoformat()}，之后的变化未覆盖。
+- 如果公开证据不足，顾问画像会更偏方法论抽象，而不是高拟真的人物复刻。
+- 需要最新事实的问题，仍应先补充最新资料，再使用本顾问框架判断。
+- 调研时间：{today}，之后的变化未覆盖。
+{chr(10).join(f"- {warning}" for warning in research_warnings) if research_warnings else "- 当前没有额外的研究质量告警，但仍建议人工复核高风险内容。"}
 
 ## 附录：调研来源
 
-{research_summary}
+{source_appendix}
 
 ---
 
 > 本 Skill 由 ai-consult agent 生成。
 """
+
+
+def _build_example_style_source_appendix(
+    *,
+    research_sources: list[dict[str, object]] | None,
+    research_signals: dict[str, object] | None,
+    research_score: dict[str, object] | None,
+    best_for: list[str],
+    not_best_for: list[str],
+) -> str:
+    first_party: list[str] = []
+    second_party: list[str] = []
+    system_basis: list[str] = []
+    selected_sources = research_sources if isinstance(research_sources, list) else []
+
+    for source in selected_sources:
+        if not isinstance(source, dict):
+            continue
+        if str(source.get("status") or "").strip() != "ok":
+            continue
+        line = _format_source_line(source)
+        if not line:
+            continue
+        kind = str(source.get("kind") or "").strip()
+        url = str(source.get("url") or "").strip()
+        credibility = str(source.get("credibility") or "").strip().lower()
+        if kind == "user_reference" or url.startswith("local://heuristic/"):
+            system_basis.append(line)
+        elif credibility == "high":
+            first_party.append(line)
+        else:
+            second_party.append(line)
+
+    if not first_party:
+        first_party.append("暂未识别出可稳定归类的一手公开材料，当前版本以公开网页线索与用户输入为主。")
+    if not second_party:
+        second_party.append("当前没有额外的二手分析来源被纳入正文骨架。")
+    if not system_basis:
+        system_basis.append("本次生成默认保留了用户输入、顾问用途说明与系统研究线索作为补充依据。")
+
+    signature_beliefs = clean_string_list(
+        (research_signals or {}).get("signatureBeliefs"),
+        limit=3,
+    )
+    decision_patterns = clean_string_list(
+        (research_signals or {}).get("decisionPatterns"),
+        limit=3,
+    )
+    tone_descriptors = clean_string_list(
+        (research_signals or {}).get("toneDescriptors"),
+        limit=3,
+    )
+    warnings = clean_string_list(
+        (research_score or {}).get("warnings"),
+        limit=4,
+        item_limit=160,
+    )
+    overall_tier = str(
+        (research_score or {}).get("overallTier")
+        or (research_signals or {}).get("qualityTier")
+        or "weak"
+    ).strip()
+
+    notes = [
+        f"研究质量等级：{overall_tier}",
+        f"主判断线索：{'、'.join(signature_beliefs) or '暂以用户输入与顾问定位为主'}",
+        f"方法论线索：{'、'.join(decision_patterns) or '暂未识别出稳定的方法论表述'}",
+        f"表达风格：{'、'.join(tone_descriptors) or '直接、自然、可执行'}",
+    ]
+    if best_for:
+        notes.append(f"更适合处理：{'、'.join(best_for[:3])}")
+    if not_best_for:
+        notes.append(f"当前边界提醒：{'、'.join(not_best_for[:3])}")
+    notes.extend(warnings)
+
+    return "\n".join(
+        [
+            "### 一手/高可信公开来源",
+            *[f"- {line}" for line in first_party],
+            "",
+            "### 二手/延伸分析来源",
+            *[f"- {line}" for line in second_party],
+            "",
+            "### 用户补充与系统依据",
+            *[f"- {line}" for line in system_basis],
+            "",
+            "### 研究备注",
+            *[f"- {note}" for note in notes],
+        ]
+    )
+
+
+def _format_source_line(source: dict[str, object]) -> str:
+    title = str(source.get("title") or source.get("url") or "").strip()
+    if not title:
+        return ""
+    url = str(source.get("url") or "").strip()
+    summary = compact_text(str(source.get("summary") or "").strip())[:120]
+    if url:
+        if summary:
+            return f"{title}（{url}）：{summary}"
+        return f"{title}（{url}）"
+    if summary:
+        return f"{title}：{summary}"
+    return title
 
 
 def repair_skill_markdown(
@@ -449,6 +988,9 @@ def repair_skill_markdown(
             slug=slug,
             request_payload=request_payload,
             research_summary="自动修复时未提供额外来源。",
+            research_signals=None,
+            research_score=None,
+            research_sources=None,
             profile=profile,
         )
     try:

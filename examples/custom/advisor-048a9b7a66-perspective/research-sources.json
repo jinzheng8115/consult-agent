@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "heuristic_profile",
+    "title": "张小龙 公开画像草图",
+    "url": "local://heuristic/public-profile",
+    "summary": "基于顾问名称、用户输入和本地规则生成的离线人物画像占位，用于后续补充真实公开资料。",
+    "status": "ok"
+  },
+  {
+    "kind": "heuristic_topics",
+    "title": "张小龙 议题线索",
+    "url": "local://heuristic/public-topics",
+    "summary": "从用户提供的关注方向、使用场景和常见公开人物访谈主题中提炼候选研究线索。",
+    "status": "ok"
+  }
+]

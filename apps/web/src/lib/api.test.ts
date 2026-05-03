@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  archivePersona,
   FALLBACK_PERSONAS,
   buildChatPayload,
   createAdvisorBuild,
   getApiBaseUrl,
+  getAdvisorBuild,
   getPersonaBySlug,
   publishAdvisorBuild,
+  rebuildPersona,
   requestAdvisorAnswer,
   requestFollowUpSuggestions,
   requestAdvisorRouting,
+  updatePersona,
 } from "./api";
 
 afterEach(() => {
@@ -50,6 +54,19 @@ describe("buildChatPayload", () => {
       name: "Steve Jobs",
     });
     expect(FALLBACK_PERSONAS).toHaveLength(3);
+  });
+
+  it("does not masquerade unknown persona detail as a fallback advisor", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: vi.fn().mockResolvedValue(JSON.stringify({ detail: "Persona not found" })),
+      }),
+    );
+
+    await expect(getPersonaBySlug("missing-advisor")).rejects.toThrow("Persona not found");
   });
 
   it("throws in the browser when the chat API returns a non-ok response", async () => {
@@ -210,6 +227,383 @@ describe("buildChatPayload", () => {
       expect.stringContaining("/api/advisor-builds/ab_123/publish"),
       expect.objectContaining({
         method: "POST",
+      }),
+    );
+  });
+
+  it("parses research preview fields on advisor build status", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        id: "ab_1",
+        status: "needs_review",
+        name: "段永平",
+        slug: "duan-yongping",
+        current_step: "ready_for_review",
+        error: null,
+        artifact_preview: "# 段永平",
+        profile_preview: {},
+        research_preview: {
+          mode: " public_figure ",
+          qualityTier: " strong ",
+          sourceCount: "4",
+          artifacts: ["research-plan.json", " research-score.json "],
+          plan: {
+            advisorType: " public_figure ",
+            slots: ["identity", " signature_beliefs ", "", null],
+            publicWebEnabled: true,
+          },
+          score: {
+            overallTier: " strong ",
+            coverageScore: "0.9",
+            sourceQualityScore: 0.8,
+            consistencyScore: "0.85",
+            specificityScore: 0.88,
+            hallucinationRisk: "0.2",
+            warnings: ["需要补充一手来源", " 交叉验证仍偏少 "],
+          },
+        },
+        darwin_preview: {
+          enabled: true,
+          threshold: "78",
+          provider: " openai ",
+          attempted: true,
+          applied: true,
+          reason: " score_improved ",
+          before: {
+            mode: " darwin_lite_static ",
+            overallScore: "61",
+            weakestDimensions: [
+              {
+                key: " workflow ",
+                label: " 工作流清晰度 ",
+                rawScore: "4",
+                suggestion: " 把回答路径拆成更稳定的 Step 结构。 ",
+              },
+            ],
+          },
+          after: {
+            overallScore: 86,
+            dimensions: [
+              {
+                key: "grounding",
+                label: "人物还原与落地感",
+                rawScore: "8",
+                weightedScore: "20",
+              },
+            ],
+          },
+        },
+        sources: [],
+        validation: { ok: true, errors: [], warnings: [] },
+        events: [],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAdvisorBuild("ab_1")).resolves.toMatchObject({
+      research_preview: {
+        mode: "public_figure",
+        qualityTier: "strong",
+        sourceCount: 4,
+        artifacts: ["research-plan.json", "research-score.json"],
+        plan: {
+          advisorType: "public_figure",
+          slots: ["identity", "signature_beliefs"],
+          publicWebEnabled: true,
+        },
+        score: {
+          overallTier: "strong",
+          coverageScore: 0.9,
+          sourceQualityScore: 0.8,
+          consistencyScore: 0.85,
+          specificityScore: 0.88,
+          hallucinationRisk: 0.2,
+          warnings: ["需要补充一手来源", "交叉验证仍偏少"],
+        },
+      },
+      darwin_preview: {
+        enabled: true,
+        threshold: 78,
+        provider: "openai",
+        attempted: true,
+        applied: true,
+        reason: "score_improved",
+        before: {
+          mode: "darwin_lite_static",
+          overallScore: 61,
+          weakestDimensions: [
+            {
+              key: "workflow",
+              label: "工作流清晰度",
+              rawScore: 4,
+              suggestion: "把回答路径拆成更稳定的 Step 结构。",
+            },
+          ],
+        },
+        after: {
+          overallScore: 86,
+          dimensions: [
+            {
+              key: "grounding",
+              label: "人物还原与落地感",
+              rawScore: 8,
+              weightedScore: 20,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/advisor-builds/ab_1"),
+      { cache: "no-store" },
+    );
+  });
+
+  it("normalizes dirty sourceCount values to non-negative finite integers", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_nan",
+          status: "running",
+          name: "NaN 顾问",
+          slug: "nan-advisor",
+          current_step: "source_collect",
+          error: null,
+          artifact_preview: null,
+          profile_preview: null,
+          research_preview: {
+            mode: "public_figure",
+            qualityTier: "medium",
+            sourceCount: "NaN",
+          },
+          sources: [],
+          validation: null,
+          events: [],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_inf",
+          status: "running",
+          name: "Infinity 顾问",
+          slug: "infinity-advisor",
+          current_step: "source_collect",
+          error: null,
+          artifact_preview: null,
+          profile_preview: null,
+          research_preview: {
+            mode: "public_figure",
+            qualityTier: "medium",
+            sourceCount: Infinity,
+          },
+          sources: [],
+          validation: null,
+          events: [],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_negative",
+          status: "running",
+          name: "负数顾问",
+          slug: "negative-advisor",
+          current_step: "source_collect",
+          error: null,
+          artifact_preview: null,
+          profile_preview: null,
+          research_preview: {
+            mode: "public_figure",
+            qualityTier: "medium",
+            sourceCount: "-4",
+          },
+          sources: [],
+          validation: null,
+          events: [],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_empty",
+          status: "running",
+          name: "空字符串顾问",
+          slug: "empty-advisor",
+          current_step: "source_collect",
+          error: null,
+          artifact_preview: null,
+          profile_preview: null,
+          research_preview: {
+            mode: "public_figure",
+            qualityTier: "medium",
+            sourceCount: "   ",
+          },
+          sources: [],
+          validation: null,
+          events: [],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_decimal",
+          status: "running",
+          name: "小数顾问",
+          slug: "decimal-advisor",
+          current_step: "source_collect",
+          error: null,
+          artifact_preview: null,
+          profile_preview: null,
+          research_preview: {
+            mode: "public_figure",
+            qualityTier: "medium",
+            sourceCount: "3.9",
+          },
+          sources: [],
+          validation: null,
+          events: [],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAdvisorBuild("ab_nan")).resolves.toMatchObject({
+      research_preview: { sourceCount: 0 },
+    });
+    await expect(getAdvisorBuild("ab_inf")).resolves.toMatchObject({
+      research_preview: { sourceCount: 0 },
+    });
+    await expect(getAdvisorBuild("ab_negative")).resolves.toMatchObject({
+      research_preview: { sourceCount: 0 },
+    });
+    await expect(getAdvisorBuild("ab_empty")).resolves.toMatchObject({
+      research_preview: { sourceCount: 0 },
+    });
+    await expect(getAdvisorBuild("ab_decimal")).resolves.toMatchObject({
+      research_preview: { sourceCount: 3 },
+    });
+  });
+
+  it("keeps research preview backward compatible when plan and score are missing", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        id: "ab_legacy",
+        status: "running",
+        name: "旧版研究顾问",
+        slug: "legacy-advisor",
+        current_step: "source_collect",
+        error: null,
+        artifact_preview: null,
+        profile_preview: null,
+        research_preview: {
+          mode: "known_topic_or_brand",
+          qualityTier: "medium",
+          sourceCount: 2,
+        },
+        sources: [],
+        validation: null,
+        events: [],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAdvisorBuild("ab_legacy")).resolves.toMatchObject({
+      research_preview: {
+        mode: "known_topic_or_brand",
+        qualityTier: "medium",
+        sourceCount: 2,
+        artifacts: [],
+        plan: null,
+        score: null,
+      },
+    });
+  });
+
+  it("updates, rebuilds, and archives personas", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          name: "AI 产品增长顾问",
+          slug: "ai-product-growth",
+          summary: "更聚焦长期主义与增长实验。",
+          skill_name: "ai-product-growth-perspective",
+          source_path: "examples/custom/ai-product-growth-perspective/SKILL.md",
+          profile: {
+            lifecycleState: "active",
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "ab_rebuild",
+          status: "queued",
+          slug: "ai-product-growth",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          name: "AI 产品增长顾问",
+          slug: "ai-product-growth",
+          summary: "更聚焦长期主义与增长实验。",
+          skill_name: "ai-product-growth-perspective",
+          source_path: "examples/custom/ai-product-growth-perspective/SKILL.md",
+          profile: {
+            lifecycleState: "archived",
+          },
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      updatePersona("ai-product-growth", {
+        summary: "更聚焦长期主义与增长实验。",
+        bestFor: ["增长实验设计"],
+      }),
+    ).resolves.toMatchObject({
+      summary: "更聚焦长期主义与增长实验。",
+    });
+    await expect(rebuildPersona("ai-product-growth")).resolves.toMatchObject({
+      id: "ab_rebuild",
+      status: "queued",
+    });
+    await expect(archivePersona("ai-product-growth")).resolves.toMatchObject({
+      profile: {
+        lifecycleState: "archived",
+      },
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/api/personas/ai-product-growth"),
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({
+          summary: "更聚焦长期主义与增长实验。",
+          bestFor: ["增长实验设计"],
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/api/personas/ai-product-growth/rebuild"),
+      expect.objectContaining({
+        method: "POST",
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining("/api/personas/ai-product-growth"),
+      expect.objectContaining({
+        method: "DELETE",
       }),
     );
   });
