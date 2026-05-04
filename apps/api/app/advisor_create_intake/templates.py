@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from app.advisor_create_intake.schemas import CandidateType
+
 
 class CreateDirectionTemplate(BaseModel):
     key: str
     name: str
-    candidateType: str
+    candidateType: CandidateType
     coreLens: str
     fitSignals: list[str] = Field(default_factory=list)
     focus: str

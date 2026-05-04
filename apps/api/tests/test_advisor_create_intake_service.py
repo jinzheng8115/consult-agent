@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from app.advisor_create_intake.schemas import (
     AdvisorCreateIntakeRequest,
     AdvisorCreateIntakeResponse,
@@ -18,11 +21,18 @@ def test_intake_request_trims_optional_fields():
 
 
 def test_create_direction_templates_cover_investment_need():
-    investment = next(item for item in CREATE_DIRECTION_TEMPLATES if item.key == "investment-decision")
+    templates_by_key = {item.key: item for item in CREATE_DIRECTION_TEMPLATES}
 
-    assert investment.name == "投资决策复盘顾问"
-    assert "投资" in investment.categories
-    assert "投资复盘" in investment.bestFor
+    assert set(templates_by_key) == {
+        "investment-decision",
+        "anti-fragile-risk",
+        "content-growth-chinese",
+    }
+    assert templates_by_key["investment-decision"].name == "投资决策复盘顾问"
+    assert "投资" in templates_by_key["investment-decision"].categories
+    assert "投资复盘" in templates_by_key["investment-decision"].bestFor
+    assert templates_by_key["anti-fragile-risk"].name == "反脆弱风险判断顾问"
+    assert templates_by_key["content-growth-chinese"].name == "中文内容增长顾问"
 
 
 def test_candidate_choice_response_requires_prefill():
@@ -54,3 +64,98 @@ def test_candidate_choice_response_requires_prefill():
 
     assert payload.mode == "candidate_choice"
     assert payload.candidates[0].prefill.name == "投资决策复盘顾问"
+
+
+def test_response_rejects_missing_or_malformed_prefill():
+    with pytest.raises(ValidationError):
+        AdvisorCreateIntakeResponse.model_validate(
+            {
+                "mode": "candidate_choice",
+                "normalizedNeed": "用户需要一个投资判断顾问方向。",
+                "candidates": [
+                    {
+                        "key": "investment-decision",
+                        "name": "投资决策复盘顾问",
+                        "candidateType": "advisor_direction",
+                        "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+                        "whyFit": "用户更像在找一种判断框架。",
+                        "limitations": "不提供实时荐股。",
+                    }
+                ],
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        AdvisorCreateIntakeResponse.model_validate(
+            {
+                "mode": "candidate_choice",
+                "normalizedNeed": "用户需要一个投资判断顾问方向。",
+                "candidates": [
+                    {
+                        "key": "investment-decision",
+                        "name": "投资决策复盘顾问",
+                        "candidateType": "advisor_direction",
+                        "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+                        "whyFit": "用户更像在找一种判断框架。",
+                        "limitations": "不提供实时荐股。",
+                        "prefill": {
+                            "name": "",
+                            "focus": "投资判断与风险复盘",
+                        },
+                    }
+                ],
+            }
+        )
+
+
+def test_response_enforces_mode_specific_shape():
+    with pytest.raises(ValidationError):
+        AdvisorCreateIntakeResponse.model_validate(
+            {
+                "mode": "candidate_choice",
+                "normalizedNeed": "用户需要一个投资判断顾问方向。",
+                "candidates": [
+                    {
+                        "key": "investment-decision",
+                        "name": "投资决策复盘顾问",
+                        "candidateType": "advisor_direction",
+                        "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+                        "whyFit": "用户更像在找一种判断框架。",
+                        "limitations": "不提供实时荐股。",
+                        "prefill": {
+                            "name": "投资决策复盘顾问",
+                        },
+                    }
+                ],
+                "prefill": {
+                    "name": "投资决策复盘顾问",
+                    "focus": "投资判断与风险复盘",
+                },
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        AdvisorCreateIntakeResponse.model_validate(
+            {
+                "mode": "direct_build",
+                "normalizedQuery": "我要建立一个投资决策顾问",
+                "normalizedNeed": "不应出现在 direct_build",
+                "prefill": {
+                    "name": "投资决策复盘顾问",
+                    "focus": "投资判断与风险复盘",
+                },
+                "candidates": [
+                    {
+                        "key": "investment-decision",
+                        "name": "投资决策复盘顾问",
+                        "candidateType": "advisor_direction",
+                        "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+                        "whyFit": "用户更像在找一种判断框架。",
+                        "limitations": "不提供实时荐股。",
+                        "prefill": {
+                            "name": "投资决策复盘顾问",
+                        },
+                    }
+                ],
+            }
+        )

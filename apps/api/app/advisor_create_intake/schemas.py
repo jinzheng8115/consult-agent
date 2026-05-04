@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 CandidateType = Literal["persona_direction", "theme_direction", "advisor_direction"]
@@ -53,3 +53,23 @@ class AdvisorCreateIntakeResponse(BaseModel):
     normalizedNeed: str | None = None
     prefill: AdvisorCreatePrefill | None = None
     candidates: list[AdvisorCreateCandidate] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_mode_shape(self) -> "AdvisorCreateIntakeResponse":
+        if self.mode == "candidate_choice":
+            if not self.candidates:
+                raise ValueError("candidate_choice responses require at least one candidate")
+            if self.prefill is not None:
+                raise ValueError("candidate_choice responses must not include prefill")
+            return self
+
+        if self.mode == "direct_build":
+            if self.prefill is None:
+                raise ValueError("direct_build responses require prefill")
+            if self.candidates:
+                raise ValueError("direct_build responses must not include candidates")
+            if self.normalizedNeed is not None:
+                raise ValueError("direct_build responses must not include normalizedNeed")
+            return self
+
+        return self
