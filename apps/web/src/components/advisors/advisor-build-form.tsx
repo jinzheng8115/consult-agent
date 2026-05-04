@@ -180,11 +180,6 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
               先描述你想创建的人物、主题或顾问方向。系统会先判断是直接生成初稿，还是先给你几个候选方向。
             </p>
           </div>
-          <div className="advisor-build-source-pills">
-            <span>Tavily</span>
-            <span>DuckDuckGo</span>
-            <span>可选 SearXNG</span>
-          </div>
         </div>
 
         <div className="advisor-build-intro advisor-build-intro-compact">
@@ -322,18 +317,38 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
               <p>这些候选只用于创建新的顾问初稿，不会跳转到现有顾问对话。</p>
             </div>
           </div>
-          {candidates.map((candidate) => (
-            <article key={candidate.key} className="advisor-build-launchpad-card">
-              <strong>{candidate.name}</strong>
-              <p>{candidate.coreLens}</p>
-              <p>为什么适合：{candidate.whyFit}</p>
-              <p>局限：{candidate.limitations}</p>
-              <button type="button" onClick={() => applyCandidate(candidate)}>
-                按这个方向创建
-              </button>
-            </article>
-          ))}
-          <button type="button" onClick={resetToIdle}>
+          <div className="advisor-build-candidate-grid">
+            {candidates.map((candidate) => (
+              <article key={candidate.key} className="advisor-build-launchpad-card">
+                <div className="advisor-build-candidate-copy">
+                  <strong>{candidate.name}</strong>
+                  <p className="advisor-build-candidate-core">{candidate.coreLens}</p>
+                  <div className="advisor-build-candidate-section">
+                    <h3>为什么适合你</h3>
+                    <p>{candidate.whyFit}</p>
+                  </div>
+                  <div className="advisor-build-candidate-section">
+                    <h3>适用边界</h3>
+                    <p>{candidate.limitations}</p>
+                  </div>
+                </div>
+                <div className="advisor-build-candidate-actions">
+                  <button
+                    className="advisor-build-candidate-cta"
+                    type="button"
+                    onClick={() => applyCandidate(candidate)}
+                  >
+                    按此方向创建
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+          <button
+            className="advisor-build-candidate-reset"
+            type="button"
+            onClick={resetToIdle}
+          >
             重新描述我的需求
           </button>
         </section>

@@ -17,6 +17,14 @@ afterEach(() => {
 });
 
 describe("AdvisorBuildForm", () => {
+  it("does not render intake source pills on the create page", () => {
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    expect(screen.queryByText("Tavily")).toBeNull();
+    expect(screen.queryByText("DuckDuckGo")).toBeNull();
+    expect(screen.queryByText("可选 SearXNG")).toBeNull();
+  });
+
   it("submits with only the required advisor idea", async () => {
     const onCreated = vi.fn();
     vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
@@ -334,8 +342,14 @@ describe("AdvisorBuildForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
 
-    await screen.findByRole("button", { name: "按这个方向创建" });
-    fireEvent.click(screen.getByRole("button", { name: "按这个方向创建" }));
+    expect(await screen.findByText("为什么适合你")).toBeTruthy();
+    expect(screen.getByText("适用边界")).toBeTruthy();
+    expect(screen.getByText("把投资问题拆成假设、赔率、风险暴露和认知偏差。")).toBeTruthy();
+    expect(screen.getByText("更像是在找一种判断框架。")).toBeTruthy();
+    expect(screen.getByText("不提供实时荐股。")).toBeTruthy();
+
+    await screen.findByRole("button", { name: "按此方向创建" });
+    fireEvent.click(screen.getByRole("button", { name: "按此方向创建" }));
     fireEvent.click(await screen.findByRole("button", { name: "开始生成顾问" }));
 
     await waitFor(() => {
@@ -449,8 +463,8 @@ describe("AdvisorBuildForm", () => {
       target: { value: "我想找一个更会做投资判断的人" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
-    await screen.findByRole("button", { name: "按这个方向创建" });
-    fireEvent.click(screen.getByRole("button", { name: "按这个方向创建" }));
+    await screen.findByRole("button", { name: "按此方向创建" });
+    fireEvent.click(screen.getByRole("button", { name: "按此方向创建" }));
     await screen.findByRole("button", { name: "开始生成顾问" });
 
     fireEvent.change(screen.getByLabelText("想创建谁？"), {

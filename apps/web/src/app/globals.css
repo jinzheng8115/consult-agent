@@ -2432,13 +2432,20 @@ select:focus-visible {
   gap: 0.85rem;
 }
 
+.advisor-build-candidate-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
 .advisor-build-launchpad-card {
   display: grid;
-  gap: 0.38rem;
-  padding: 1rem 1.05rem;
+  gap: 0.9rem;
+  padding: 1.1rem 1.1rem 1rem;
   border-radius: 22px;
   border: 1px solid rgba(47, 122, 120, 0.12);
-  background: rgba(255, 255, 255, 0.56);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 247, 0.82)),
+    rgba(255, 255, 255, 0.68);
 }
 
 .advisor-build-launchpad-card span {
@@ -2454,9 +2461,39 @@ select:focus-visible {
   font-weight: 780;
 }
 
+.advisor-build-candidate-copy {
+  display: grid;
+  gap: 0.72rem;
+}
+
 .advisor-build-launchpad-card strong {
   color: var(--ink-strong);
-  font-size: 1rem;
+  font-size: 1.02rem;
+  line-height: 1.4;
+}
+
+.advisor-build-launchpad-card .advisor-build-candidate-core {
+  color: var(--text);
+  font-size: 0.94rem;
+  line-height: 1.68;
+}
+
+.advisor-build-candidate-section {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.advisor-build-candidate-section h3 {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 0.84rem;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+}
+
+.advisor-build-candidate-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .advisor-build-launchpad-card p {
@@ -2464,6 +2501,32 @@ select:focus-visible {
   color: var(--muted);
   font-size: 0.88rem;
   line-height: 1.62;
+}
+
+.advisor-build-candidate-cta,
+.advisor-build-candidate-reset {
+  width: fit-content;
+  border-radius: 999px;
+  font-weight: 760;
+}
+
+.advisor-build-candidate-cta {
+  padding: 0.46rem 0.82rem;
+  border: 1px solid rgba(47, 122, 120, 0.16);
+  background: rgba(31, 93, 91, 0.1);
+  color: var(--accent-strong);
+  font-size: 0.82rem;
+  box-shadow: none;
+}
+
+.advisor-build-candidate-reset {
+  justify-self: flex-start;
+  padding: 0.56rem 0.88rem;
+  border: 1px solid rgba(47, 122, 120, 0.12);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--muted);
+  font-size: 0.84rem;
+  box-shadow: none;
 }
 
 .advisor-build-form,
@@ -2531,22 +2594,6 @@ select:focus-visible {
   font-weight: 760;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.advisor-build-source-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.45rem;
-}
-
-.advisor-build-source-pills span {
-  padding: 0.44rem 0.7rem;
-  border-radius: 999px;
-  background: rgba(47, 122, 120, 0.08);
-  color: var(--accent-strong);
-  font-size: 0.78rem;
-  font-weight: 760;
 }
 
 .advisor-build-field {
