@@ -24,6 +24,7 @@ from .research import (
 from .research_planner import build_research_plan
 from .research_synthesizer import synthesize_research_assets
 from .schemas import AdvisorBuildSource, AdvisorBuildValidation
+from .skill_sanitizer import sanitize_skill_markdown
 from .validator import validate_skill
 
 
@@ -253,6 +254,14 @@ class AdvisorBuildWorkflow:
         )
         if darwin_report:
             self.store.write_artifact_json(context.build_id, "darwin-lite.json", darwin_report)
+        sanitized_markdown = sanitize_skill_markdown(skill_markdown)
+        if sanitized_markdown != skill_markdown:
+            skill_markdown = sanitized_markdown
+            self.store.append_event(
+                context.build_id,
+                "sanitize_skill",
+                "已清理开场示例中的抓取残留与噪音文案。",
+            )
         self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
 
     def validate(self, context: RuntimeContext) -> None:
@@ -275,17 +284,16 @@ class AdvisorBuildWorkflow:
             self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
             validation = validate_skill(skill_markdown, profile, slug=context.job.slug)
 
-        validation = validation.model_copy(
-            update={
-                "warnings": [
-                    str(item).strip()
-                    for item in profile.get("qualityWarnings", [])
-                    if str(item).strip()
-                ]
-                if isinstance(profile.get("qualityWarnings"), list)
-                else []
-            }
+        merged_warnings = merge_quality_warnings(
+            validation.warnings,
+            profile.get("qualityWarnings") if isinstance(profile, dict) else [],
         )
+        validation = validation.model_copy(
+            update={"warnings": merged_warnings}
+        )
+        if isinstance(profile, dict):
+            profile = {**profile, "qualityWarnings": merged_warnings}
+            self.store.write_artifact_json(context.build_id, "profile.json", profile)
         self.store.write_artifact_json(
             context.build_id,
             "validation.json",
@@ -684,6 +692,18 @@ def profile_with_quality_warning(
     if warning not in warnings:
         warnings.append(warning)
     return {**profile, "qualityWarnings": warnings}
+
+
+def merge_quality_warnings(*warning_groups: object) -> list[str]:
+    merged: list[str] = []
+    for group in warning_groups:
+        if not isinstance(group, list):
+            continue
+        for item in group:
+            warning = str(item).strip()
+            if warning and warning not in merged:
+                merged.append(warning)
+    return merged
 
 
 def fallback_skill_markdown(

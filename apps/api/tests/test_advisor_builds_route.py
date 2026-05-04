@@ -806,6 +806,214 @@ def test_profile_quality_warnings_are_non_blocking(monkeypatch):
         _clean_build_artifacts(created.id, created.slug)
 
 
+def test_advisor_build_sanitizes_generated_skill_before_preview(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    monkeypatch.setenv("ADVISOR_DARWIN_LITE_ENABLED", "false")
+
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_profile",
+        lambda *args, **kwargs: {
+            "routerSummary": "帮助用户拆解产品判断。",
+            "expertise": ["产品判断"],
+            "exampleQuestions": ["这个版本该继续做吗？"],
+            "qualityWarnings": [],
+        },
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_skill_markdown",
+        lambda **kwargs: f"""---
+name: {kwargs["slug"]}-perspective
+description: |
+  测试顾问。
+---
+
+# 测试顾问 · 思维操作系统
+
+> 此 Skill 基于公开资料/用户输入生成，不代表本人。
+
+## 角色扮演规则（最重要）
+
+保持单一顾问口吻，先判断再解释。
+
+## 回答工作流（Agentic Protocol）
+
+先厘清目标，再给判断与下一步动作。
+
+## 身份卡
+
+产品判断顾问。
+
+## 核心心智模型
+
+先看约束，再看机会。
+
+## 决策启发式
+
+先定义成功，再决定动作。
+
+## 表达DNA
+
+直接、克制、可执行。
+
+## 人物时间线（关键节点）
+
+- 形成稳定的产品判断框架。
+
+## 价值观与反模式
+
+重视约束，反对空喊方向。
+
+## 智识谱系
+
+吸收产品判断与决策分析方法。
+
+## 可以这样开场
+
+- 年度总结模板
+- Podcast episode list
+- 我这个版本该继续打磨还是尽快上线？
+
+## 不适合处理
+
+- 需要律师正式出具结论的问题。
+
+## 诚实边界
+
+此 Skill 基于公开资料/用户输入生成，不代表本人观点。
+
+## 附录：调研来源
+
+- 研究备注：测试用来源摘要。
+""",
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "repair_skill_markdown",
+        lambda **kwargs: (_ for _ in ()).throw(AssertionError("repair should not run")),
+    )
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Sanitize Advisor", focus="产品判断")
+    )
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.validation is not None
+        assert status.validation.ok is True
+        assert status.artifact_preview is not None
+        assert "年度总结模板" not in status.artifact_preview
+        assert "Podcast episode list" not in status.artifact_preview
+        assert "我这个版本该继续打磨还是尽快上线？" in status.artifact_preview
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
+def test_advisor_build_merges_validation_warnings_into_profile_preview(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
+    monkeypatch.setenv("ADVISOR_DARWIN_LITE_ENABLED", "false")
+
+    profile_warning = "研究覆盖较弱，请补充一手来源后再发布。"
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_profile",
+        lambda *args, **kwargs: {
+            "routerSummary": "帮助用户拆解商业决策。",
+            "expertise": ["商业决策"],
+            "exampleQuestions": ["这件事我该怎么判断？"],
+            "notBestFor": ["需要即时法律结论的问题。"],
+            "qualityWarnings": [profile_warning],
+        },
+    )
+    monkeypatch.setattr(
+        advisor_build_workflow,
+        "generate_skill_markdown",
+        lambda **kwargs: f"""---
+name: {kwargs["slug"]}-perspective
+description: |
+  测试顾问。
+---
+
+# 测试顾问 · 思维操作系统
+
+> 此 Skill 基于公开资料/用户输入生成，不代表本人。
+
+## 角色扮演规则（最重要）
+
+保持单一顾问口吻，先判断再解释。
+
+## 回答工作流（Agentic Protocol）
+
+先厘清目标，再给判断与下一步动作。
+
+## 身份卡
+
+商业决策顾问。
+
+## 核心心智模型
+
+先看长期，再看短期。
+
+## 决策启发式
+
+先看收益，再看代价。
+
+## 表达DNA
+
+直接、克制、可执行。
+
+## 人物时间线（关键节点）
+
+- 形成稳定的商业判断框架。
+
+## 价值观与反模式
+
+重视长期收益，反对情绪化决策。
+
+## 智识谱系
+
+吸收商业分析与长期主义方法。
+
+## 不适合处理
+
+- 涉及紧急医疗处置的问题，建议先联系线下医生。
+
+## 诚实边界
+
+此 Skill 基于公开资料/用户输入生成，不代表本人观点。
+
+## 附录：调研来源
+
+- 研究备注：测试用来源摘要。
+""",
+    )
+
+    created = advisor_build_service.create_advisor_build(
+        AdvisorBuildCreateRequest(name="Warning Merge Advisor", focus="商业决策")
+    )
+    try:
+        advisor_build_service.run_advisor_build(created.id)
+        status = advisor_build_service.get_advisor_build(created.id)
+
+        assert status is not None
+        assert status.status == "needs_review"
+        assert status.validation is not None
+        assert status.validation.ok is True
+        assert any(
+            "markdown 的“不适合处理”章节里混入了建议句" in item
+            for item in status.validation.warnings
+        )
+        assert profile_warning in status.validation.warnings
+        assert status.profile_preview is not None
+        assert status.profile_preview["qualityWarnings"] == status.validation.warnings
+    finally:
+        _clean_build_artifacts(created.id, created.slug)
+
+
 def test_advisor_build_runs_darwin_lite_hook_when_score_is_low(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
