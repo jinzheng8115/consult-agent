@@ -2,11 +2,18 @@
 
 import React, { useState } from "react";
 
-import { createAdvisorBuild } from "../../lib/api";
+import {
+  type AdvisorCreateCandidate,
+  type AdvisorCreatePrefill,
+  createAdvisorBuild,
+  requestAdvisorCreateIntake,
+} from "../../lib/api";
 
 type AdvisorBuildFormProps = {
   onCreated?: (buildId: string) => void;
 };
+
+type BuildFormView = "idle" | "analyzing" | "candidate_choice" | "draft_confirm";
 
 function parseList(value: string) {
   return value
@@ -16,6 +23,7 @@ function parseList(value: string) {
 }
 
 export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
+  const [view, setView] = useState<BuildFormView>("idle");
   const [name, setName] = useState("");
   const [focus, setFocus] = useState("");
   const [useCase, setUseCase] = useState("");
@@ -27,12 +35,83 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [prefill, setPrefill] = useState<AdvisorCreatePrefill | null>(null);
+  const [candidates, setCandidates] = useState<AdvisorCreateCandidate[]>([]);
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function applyPrefill(nextPrefill: AdvisorCreatePrefill) {
+    setPrefill(nextPrefill);
+    setName(nextPrefill.name);
+    setFocus(nextPrefill.focus ?? focus);
+    setUseCase(nextPrefill.useCase ?? useCase);
+    setCategories(
+      nextPrefill.categories !== undefined ? nextPrefill.categories.join("，") : categories,
+    );
+    setBestFor(nextPrefill.bestFor !== undefined ? nextPrefill.bestFor.join("，") : bestFor);
+    setNotBestFor(
+      nextPrefill.notBestFor !== undefined
+        ? nextPrefill.notBestFor.join("，")
+        : notBestFor,
+    );
+    setNotes(nextPrefill.notes ?? notes);
+    setView("draft_confirm");
+  }
+
+  async function handleIntake(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
       setMessage("先输入你想创建的人物、主题或顾问能力。");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setMessage("");
+    setCandidates([]);
+    setPrefill(null);
+    setView("analyzing");
+    try {
+      const result = await requestAdvisorCreateIntake({
+        query: trimmedName,
+        useCase: useCase.trim() || undefined,
+        notes: notes.trim() || undefined,
+      });
+
+      if (result.mode === "direct_build") {
+        applyPrefill(result.prefill);
+        return;
+      }
+
+      setCandidates(result.candidates);
+      setView("candidate_choice");
+    } catch (error) {
+      setView("idle");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "创建顾问入口判断失败，请检查后端是否已启动。",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function applyCandidate(candidate: AdvisorCreateCandidate) {
+    applyPrefill(candidate.prefill);
+  }
+
+  function resetToIdle() {
+    setCandidates([]);
+    setPrefill(null);
+    setView("idle");
+    setMessage("");
+  }
+
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setMessage("先输入你想创建的人物、主题或顾问能力。");
+      setView("idle");
       return;
     }
 
@@ -66,13 +145,18 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   }
 
   return (
-    <form className="advisor-build-form" onSubmit={handleSubmit}>
+    <form
+      className="advisor-build-form"
+      onSubmit={view === "draft_confirm" ? handleCreate : handleIntake}
+    >
       <section className="advisor-build-stage advisor-build-stage-primary">
         <div className="advisor-build-stage-head">
           <div>
             <p className="advisor-build-stage-eyebrow">第一步</p>
             <h2>先告诉系统，你想生成谁</h2>
-            <p>只填下面两项就可以开始。系统会自动判断是否适合联网研究，并在生成后给你确认。</p>
+            <p>
+              先描述你想创建的人物、主题或顾问方向。系统会先判断是直接生成初稿，还是先给你几个候选方向。
+            </p>
           </div>
           <div className="advisor-build-source-pills">
             <span>Tavily</span>
@@ -199,12 +283,60 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
         ) : null}
       </div>
 
+      {view === "candidate_choice" ? (
+        <section aria-label="候选顾问方向" className="advisor-build-stage advisor-build-stage-secondary">
+          <div className="advisor-build-stage-head advisor-build-stage-head-inline">
+            <div>
+              <p className="advisor-build-stage-eyebrow">方向判断</p>
+              <h2>先选一个更合适的顾问方向</h2>
+              <p>这些候选只用于创建新的顾问初稿，不会跳转到现有顾问对话。</p>
+            </div>
+          </div>
+          {candidates.map((candidate) => (
+            <article key={candidate.key} className="advisor-build-launchpad-card">
+              <strong>{candidate.name}</strong>
+              <p>{candidate.coreLens}</p>
+              <p>为什么适合：{candidate.whyFit}</p>
+              <p>局限：{candidate.limitations}</p>
+              <button type="button" onClick={() => applyCandidate(candidate)}>
+                按这个方向创建
+              </button>
+            </article>
+          ))}
+          <button type="button" onClick={resetToIdle}>
+            重新描述我的需求
+          </button>
+        </section>
+      ) : null}
+
+      {view === "draft_confirm" && prefill ? (
+        <section className="advisor-build-stage advisor-build-stage-secondary" aria-label="顾问初稿确认">
+          <div className="advisor-build-stage-head advisor-build-stage-head-inline">
+            <div>
+              <p className="advisor-build-stage-eyebrow">初稿确认</p>
+              <h2>确认后开始生成</h2>
+              <p>已为你整理出「{prefill.name}」的初稿信息，你还可以继续补充或修改后再生成。</p>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       <div className="advisor-build-actions">
         <a className="advisor-selection-clear" href="/advisors">
           返回顾问列表
         </a>
-        <button className="advisor-selection-start" disabled={isSubmitting} type="submit">
-          {isSubmitting ? "正在生成任务…" : "开始生成顾问"}
+        <button
+          className="advisor-selection-start"
+          disabled={isSubmitting || view === "candidate_choice"}
+          type="submit"
+        >
+          {isSubmitting
+            ? view === "draft_confirm"
+              ? "正在生成任务…"
+              : "正在判断方向…"
+            : view === "draft_confirm"
+              ? "开始生成顾问"
+              : "开始判断并生成"}
         </button>
       </div>
 

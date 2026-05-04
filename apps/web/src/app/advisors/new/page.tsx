@@ -10,11 +10,11 @@ export default function NewAdvisorPage() {
           <div className="advisor-hero-copy">
             <p className="eyebrow">创建顾问</p>
             <h1 className="page-hero-title advisor-page-title">
-              <span className="page-hero-title-top">输入一个名字</span>
-              <span className="page-hero-title-bottom">系统自动研究并生成顾问</span>
+              <span className="page-hero-title-top">先描述你想要的顾问方向</span>
+              <span className="page-hero-title-bottom">系统判断后生成可确认的顾问初稿</span>
             </h1>
             <p className="page-hero-intro">
-              你可以输入真实人物、主题型专家，或一个你想要的顾问方向。系统会先做研究，再生成画像和 Skill。
+              你可以输入真实人物、主题型专家，或一个你想要的顾问方向。系统会先判断是否需要你选方向，再生成画像和 Skill。
             </p>
           </div>
           <div className="advisor-hero-actions">
@@ -26,13 +26,13 @@ export default function NewAdvisorPage() {
         <div className="advisor-build-launchpad-grid">
           <article className="advisor-build-launchpad-card">
             <span>1</span>
-            <strong>输入顾问名称</strong>
-            <p>支持人物名、英文名、括号身份说明，例如 `Jeff Cavaliere（油管健身博主）`。</p>
+            <strong>描述人物或方向</strong>
+            <p>支持人物名、英文名、括号身份说明，或直接写你需要的顾问能力与场景。</p>
           </article>
           <article className="advisor-build-launchpad-card">
             <span>2</span>
-            <strong>自动联网研究</strong>
-            <p>会尽量聚合 Tavily、DuckDuckGo，以及可选的 SearXNG 搜索结果。</p>
+            <strong>先判断再研究</strong>
+            <p>如果需求还比较泛，系统会先给你候选创建方向；明确后再做联网研究。</p>
           </article>
           <article className="advisor-build-launchpad-card">
             <span>3</span>

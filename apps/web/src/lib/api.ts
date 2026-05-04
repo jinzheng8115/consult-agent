@@ -100,6 +100,48 @@ export type AdvisorBuildCreatePayload = {
   categories?: string[];
 };
 
+export type AdvisorCreateIntakePayload = {
+  query: string;
+  useCase?: string;
+  notes?: string;
+};
+
+export type AdvisorCreatePrefill = {
+  name: string;
+  focus?: string;
+  useCase?: string;
+  categories?: string[];
+  bestFor?: string[];
+  notBestFor?: string[];
+  notes?: string;
+};
+
+export type AdvisorCreateCandidate = {
+  key: string;
+  name: string;
+  candidateType: "persona_direction" | "theme_direction" | "advisor_direction";
+  coreLens: string;
+  whyFit: string;
+  limitations: string;
+  prefill: AdvisorCreatePrefill;
+};
+
+export type AdvisorCreateIntakeResult =
+  | {
+      mode: "direct_build";
+      normalizedQuery: string;
+      prefill: AdvisorCreatePrefill;
+      normalizedNeed?: null;
+      candidates?: [];
+    }
+  | {
+      mode: "candidate_choice";
+      normalizedNeed: string;
+      candidates: AdvisorCreateCandidate[];
+      normalizedQuery?: null;
+      prefill?: null;
+    };
+
 export type AdvisorBuildEvent = {
   at: string;
   step: string;
@@ -644,6 +686,24 @@ export async function createAdvisorBuild(
   }
 
   return (await response.json()) as AdvisorBuildCreateResponse;
+}
+
+export async function requestAdvisorCreateIntake(
+  payload: AdvisorCreateIntakePayload,
+): Promise<AdvisorCreateIntakeResult> {
+  const response = await fetch(`${getApiBaseUrl()}/api/advisor-create/intake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `创建顾问入口判断失败：${response.status}`),
+    );
+  }
+
+  return (await response.json()) as AdvisorCreateIntakeResult;
 }
 
 export async function getAdvisorBuild(buildId: string): Promise<AdvisorBuildStatus> {

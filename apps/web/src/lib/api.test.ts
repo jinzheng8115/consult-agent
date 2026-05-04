@@ -11,6 +11,7 @@ import {
   publishAdvisorBuild,
   rebuildPersona,
   requestAdvisorAnswer,
+  requestAdvisorCreateIntake,
   requestFollowUpSuggestions,
   requestAdvisorRouting,
   updatePersona,
@@ -229,6 +230,40 @@ describe("buildChatPayload", () => {
         method: "POST",
       }),
     );
+  });
+
+  it("requests create intake before creating a vague-need advisor", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        mode: "candidate_choice",
+        normalizedNeed: "用户需要投资判断顾问方向。",
+        candidates: [
+          {
+            key: "investment-decision",
+            name: "投资决策复盘顾问",
+            candidateType: "advisor_direction",
+            coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+            whyFit: "更像是在找一种判断框架。",
+            limitations: "不提供实时荐股。",
+            prefill: {
+              name: "投资决策复盘顾问",
+              focus: "投资判断与风险复盘",
+              useCase: "帮助用户复盘投资选择、识别假设和风险",
+              categories: ["投资", "决策"],
+              bestFor: ["投资复盘"],
+              notBestFor: ["实时荐股"],
+              notes: "强调赔率与风险暴露。",
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      requestAdvisorCreateIntake({ query: "我想找一个更会做投资判断的人" }),
+    ).resolves.toMatchObject({ mode: "candidate_choice" });
   });
 
   it("parses research preview fields on advisor build status", async () => {
