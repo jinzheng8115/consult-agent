@@ -153,9 +153,16 @@ def _candidate_from_template(
     )
 
 
-def _rank_candidates(candidates: list[AdvisorCreateCandidate]) -> list[AdvisorCreateCandidate]:
+def _normalize_llm_candidates(
+    candidates: list[AdvisorCreateCandidate],
+) -> list[AdvisorCreateCandidate]:
     return [
-        candidate.model_copy(update={"candidateRank": "primary" if index == 0 else "alternative"})
+        candidate.model_copy(
+            update={
+                "candidateRank": "primary" if index == 0 else "alternative",
+                "generationSource": "llm",
+            }
+        )
         for index, candidate in enumerate(candidates)
     ]
 
@@ -211,7 +218,7 @@ def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
                 {
                     "mode": "candidate_choice",
                     "normalizedNeed": llm_payload["normalizedNeed"],
-                    "candidates": _rank_candidates(
+                    "candidates": _normalize_llm_candidates(
                         [
                             AdvisorCreateCandidate.model_validate(candidate)
                             for candidate in llm_payload["candidates"]

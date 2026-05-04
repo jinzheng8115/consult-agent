@@ -317,6 +317,7 @@ def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
     assert result.normalizedNeed == "用户需要一个偏投资复盘的新顾问方向。"
     assert [candidate.key for candidate in result.candidates] == ["llm-investment-coach"]
     assert result.candidates[0].candidateRank == "primary"
+    assert result.candidates[0].generationSource == "llm"
     assert captured == {
         "query": "我想找一个更会做投资判断的人",
         "use_case": "帮我复盘最近几次投资决策",
