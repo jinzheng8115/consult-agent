@@ -10,11 +10,11 @@ export default function NewAdvisorPage() {
           <div className="advisor-hero-copy">
             <p className="eyebrow">创建顾问</p>
             <h1 className="page-hero-title advisor-page-title">
-              <span className="page-hero-title-top">输入一句需求</span>
-              <span className="page-hero-title-bottom">系统先判断，再帮你生成新顾问</span>
+              <span className="page-hero-title-top">先选类型</span>
+              <span className="page-hero-title-bottom">再生成属于你的新顾问</span>
             </h1>
             <p className="page-hero-intro">
-              支持两种方式：直接输入人物或主题，也可以先描述你想要什么样的顾问方向。只有在创建链路里做判断，不会跳去现有顾问聊天。
+              你可以直接创建一位人物顾问，也可以先定义一个方向顾问。系统会先在创建链路里判断和整理，再进入后续研究与生成，不会跳去现有顾问聊天。
             </p>
           </div>
           <div className="advisor-hero-actions">
@@ -26,13 +26,13 @@ export default function NewAdvisorPage() {
         <div className="advisor-build-launchpad-grid">
           <article className="advisor-build-launchpad-card">
             <span>1</span>
-            <strong>描述人物或方向</strong>
-            <p>支持人物名、英文名、括号身份说明，或直接写你需要的顾问能力与场景。</p>
+            <strong>先选创建类型</strong>
+            <p>先区分你要创建的是人物顾问还是方向顾问，避免系统再靠隐式猜测理解你的意图。</p>
           </article>
           <article className="advisor-build-launchpad-card">
             <span>2</span>
             <strong>先判断再研究</strong>
-            <p>如果需求还比较泛，系统会先给你候选创建方向；明确后再做联网研究。</p>
+            <p>人物顾问会直接整理初稿；方向顾问会先给你 1 个主推荐和 2 个备选，再继续研究。</p>
           </article>
           <article className="advisor-build-launchpad-card">
             <span>3</span>

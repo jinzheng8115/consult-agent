@@ -16,6 +16,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+const promptLabel = {
+  persona: "想创建哪位人物顾问？",
+  direction: "你想创建什么方向顾问？",
+} as const;
+
+const useCaseLabel = {
+  persona: "你最希望 TA 帮你处理什么场景？",
+  direction: "这个顾问最常出现在哪些场景？",
+} as const;
+
+function choosePersonaType() {
+  fireEvent.click(screen.getByRole("button", { name: "创建人物顾问" }));
+}
+
+function chooseDirectionType() {
+  fireEvent.click(screen.getByRole("button", { name: "创建方向顾问" }));
+}
+
 describe("AdvisorBuildForm", () => {
   it("does not render intake source pills on the create page", () => {
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
@@ -42,7 +60,8 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={onCreated} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    choosePersonaType();
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "李想" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -81,10 +100,11 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={onCreated} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    choosePersonaType();
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "小红书增长顾问" },
     });
-    fireEvent.change(screen.getByLabelText("希望 TA 主要帮你做什么？"), {
+    fireEvent.change(screen.getByLabelText(useCaseLabel.persona), {
       target: { value: "帮我设计账号增长策略" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -123,7 +143,8 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    chooseDirectionType();
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "我想找一个更会做投资判断的人" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -160,7 +181,8 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    chooseDirectionType();
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -185,7 +207,8 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    choosePersonaType();
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "Jeff Cavaliere（健身博主）" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -218,9 +241,10 @@ describe("AdvisorBuildForm", () => {
     render(<AdvisorBuildForm onCreated={onCreated} />);
 
     expect(screen.queryByLabelText("聚焦方向")).toBeNull();
+    choosePersonaType();
     fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "AI 产品增长顾问" },
     });
     fireEvent.change(screen.getByLabelText("聚焦方向"), {
@@ -280,8 +304,9 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
+    choosePersonaType();
     fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "AI 产品增长顾问" },
     });
     fireEvent.change(screen.getByLabelText("适合咨询的问题"), {
@@ -330,9 +355,7 @@ describe("AdvisorBuildForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
 
-    expect(screen.getByRole("alert").textContent).toContain(
-      "先输入你想创建的人物、主题或顾问能力。",
-    );
+    expect(screen.getByRole("alert").textContent).toContain("先选择你要创建的人物顾问或方向顾问。");
     expect(createAdvisorBuild).not.toHaveBeenCalled();
   });
 
@@ -348,11 +371,12 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
+    choosePersonaType();
     fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "李想" },
     });
-    fireEvent.change(screen.getByLabelText("希望 TA 主要帮你做什么？"), {
+    fireEvent.change(screen.getByLabelText(useCaseLabel.persona), {
       target: { value: "帮我判断产品方向" },
     });
     fireEvent.change(screen.getByLabelText("聚焦方向"), {
@@ -372,8 +396,8 @@ describe("AdvisorBuildForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
 
-    expect(screen.getByLabelText("想创建谁？")).toHaveProperty("disabled", true);
-    expect(screen.getByLabelText("希望 TA 主要帮你做什么？")).toHaveProperty(
+    expect(screen.getByLabelText(promptLabel.persona)).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText(useCaseLabel.persona)).toHaveProperty(
       "disabled",
       true,
     );
@@ -393,8 +417,8 @@ describe("AdvisorBuildForm", () => {
     });
 
     await screen.findByRole("button", { name: "开始生成顾问" });
-    expect(screen.getByLabelText("想创建谁？")).toHaveProperty("disabled", false);
-    expect(screen.getByLabelText("希望 TA 主要帮你做什么？")).toHaveProperty(
+    expect(screen.getByLabelText(promptLabel.persona)).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText(useCaseLabel.persona)).toHaveProperty(
       "disabled",
       false,
     );
@@ -438,7 +462,8 @@ describe("AdvisorBuildForm", () => {
     });
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    chooseDirectionType();
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "我想找一个更会做投资判断的人" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -489,16 +514,17 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    choosePersonaType();
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "李想" },
     });
-    fireEvent.change(screen.getByLabelText("希望 TA 主要帮你做什么？"), {
+    fireEvent.change(screen.getByLabelText(useCaseLabel.persona), {
       target: { value: "帮我判断产品方向" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
     await screen.findByRole("button", { name: "开始生成顾问" });
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
       target: { value: "李想（长期主义）" },
     });
 
@@ -563,7 +589,8 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    chooseDirectionType();
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "我想找一个更会做投资判断的人" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -571,7 +598,7 @@ describe("AdvisorBuildForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "按此方向创建" }));
     await screen.findByRole("button", { name: "开始生成顾问" });
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "投资风险控制顾问" },
     });
 
@@ -584,7 +611,7 @@ describe("AdvisorBuildForm", () => {
 
     expect(requestAdvisorCreateIntake).toHaveBeenNthCalledWith(2, {
       query: "投资风险控制顾问",
-      creationType: "persona",
+      creationType: "direction",
       useCase: undefined,
       notes: undefined,
     });
@@ -639,8 +666,9 @@ describe("AdvisorBuildForm", () => {
 
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
+    chooseDirectionType();
     fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "我想找一个更会做投资判断的人" },
     });
     fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
@@ -653,7 +681,7 @@ describe("AdvisorBuildForm", () => {
     expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("value", "实时荐股");
     expect(screen.getByLabelText("分类或标签")).toHaveProperty("value", "投资，决策");
 
-    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+    fireEvent.change(screen.getByLabelText(promptLabel.direction), {
       target: { value: "AI 战略顾问 - 面向企业 AI 转型" },
     });
 

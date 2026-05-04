@@ -2432,6 +2432,11 @@ select:focus-visible {
   gap: 0.85rem;
 }
 
+.advisor-build-type-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
 .advisor-build-candidate-grid {
   display: grid;
   gap: 0.85rem;
@@ -2446,6 +2451,59 @@ select:focus-visible {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 247, 0.82)),
     rgba(255, 255, 255, 0.68);
+}
+
+.advisor-build-type-card {
+  display: grid;
+  gap: 0.48rem;
+  padding: 1rem 1rem 0.95rem;
+  text-align: left;
+  border-radius: 22px;
+  border: 1px solid rgba(47, 122, 120, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(244, 248, 246, 0.88)),
+    rgba(255, 255, 255, 0.78);
+  color: inherit;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.advisor-build-type-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(47, 122, 120, 0.22);
+  box-shadow: 0 16px 32px rgba(28, 55, 69, 0.08);
+}
+
+.advisor-build-type-card.is-active {
+  border-color: rgba(31, 93, 91, 0.28);
+  background:
+    linear-gradient(180deg, rgba(244, 252, 250, 0.98), rgba(231, 245, 241, 0.92)),
+    rgba(255, 255, 255, 0.78);
+  box-shadow: 0 20px 40px rgba(28, 55, 69, 0.08);
+}
+
+.advisor-build-type-card span {
+  color: #9a5c37;
+  font-size: 0.76rem;
+  font-weight: 760;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.advisor-build-type-card strong {
+  color: var(--ink-strong);
+  font-size: 1rem;
+  line-height: 1.38;
+}
+
+.advisor-build-type-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.62;
 }
 
 .advisor-build-launchpad-card span {
@@ -2464,6 +2522,44 @@ select:focus-visible {
 .advisor-build-candidate-copy {
   display: grid;
   gap: 0.72rem;
+}
+
+.advisor-build-candidate-card {
+  position: relative;
+}
+
+.advisor-build-candidate-card.is-primary {
+  border-color: rgba(31, 93, 91, 0.22);
+  background:
+    linear-gradient(180deg, rgba(244, 252, 250, 0.98), rgba(236, 247, 243, 0.92)),
+    rgba(255, 255, 255, 0.74);
+  box-shadow: 0 20px 44px rgba(28, 55, 69, 0.08);
+}
+
+.advisor-build-candidate-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.advisor-build-candidate-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 1.8rem;
+  padding: 0.24rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(47, 122, 120, 0.08);
+  color: var(--accent-strong);
+  font-size: 0.76rem;
+  font-weight: 760;
+  letter-spacing: 0.04em;
+}
+
+.advisor-build-candidate-badge.is-primary {
+  background: rgba(31, 93, 91, 0.14);
+  color: #165856;
 }
 
 .advisor-build-launchpad-card strong {
@@ -2625,6 +2721,13 @@ select:focus-visible {
   background: rgba(240, 248, 245, 0.76);
 }
 
+.advisor-build-candidate-summary {
+  border-color: rgba(31, 93, 91, 0.1);
+  background:
+    linear-gradient(180deg, rgba(247, 252, 251, 0.96), rgba(238, 247, 244, 0.9)),
+    rgba(255, 255, 255, 0.72);
+}
+
 .advisor-build-intro p {
   margin: 0;
   color: var(--muted);
@@ -2649,7 +2752,8 @@ select:focus-visible {
   background: rgba(255, 255, 255, 0.72);
   color: var(--accent-strong);
   font-weight: 760;
-  padding: 0.7rem 1rem;
+  padding: 0.62rem 0.96rem;
+  font-size: 0.88rem;
 }
 
 .advisor-build-advanced-toggle[aria-expanded="true"] {
