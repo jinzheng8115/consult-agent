@@ -202,6 +202,14 @@ OPENAI_API_FORMAT=chat_completions
 
 创建顾问功能把原项目的 Skill 生成思路改造成 H5 可用的 Agent Runtime 工作流：创建任务、读取参考链接、执行 research planner / executor / synthesizer、生成 `profile.json` 和 `SKILL.md`、校验、预览、发布。
 
+## 创建顾问入口判断
+
+- 页面入口：`/advisors/new`
+- 新增接口：`POST /api/advisor-create/intake`
+- 明确对象：直接进入创建草稿确认
+- 模糊需求：返回 2-3 个“新建顾问方向模板”，用户选择后再进入创建草稿确认
+- 创建链路不会推荐现有顾问聊天，也不会改动 `/api/router`、`/chat`、`/compare` 的主咨询逻辑
+
 启用方式：
 
 ```bash
@@ -215,12 +223,15 @@ ADVISOR_DARWIN_LITE_MODEL=
 本地流程：
 
 1. 打开 `http://localhost:3000/advisors/new`，或从首页点击 `创建自己的顾问`
-2. 在 `想创建谁？` 中输入人物、主题或顾问能力，例如 `李想` 或 `小红书增长顾问`
+2. 在 `想创建谁？` 中输入人物、主题、顾问方向，或一句模糊需求，例如 `我想找一个更会做投资判断的人`
 3. 可选填写 `希望 TA 主要帮你做什么？`
 4. 如需提高质量，展开 `补充资料和高级设置`，补充参考链接、聚焦方向、适合/不适合问题和分类
-5. 提交后进入 `/advisor-builds/<job_id>` 查看进度
-6. 校验通过后点击发布
-7. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
+5. 点击 `开始判断并生成`
+6. 如果是明确对象，页面直接进入 `初稿确认`；如果是模糊需求，页面会先展示 2-3 个候选方向卡片
+7. 在 `初稿确认` 状态下继续补充字段，然后点击 `开始生成顾问`
+8. 跳转 `/advisor-builds/<job_id>` 查看进度
+9. 校验通过后点击发布
+10. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
 
 后端接口：
 

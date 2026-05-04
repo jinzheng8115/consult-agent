@@ -10,11 +10,11 @@ export default function NewAdvisorPage() {
           <div className="advisor-hero-copy">
             <p className="eyebrow">创建顾问</p>
             <h1 className="page-hero-title advisor-page-title">
-              <span className="page-hero-title-top">先描述你想要的顾问方向</span>
-              <span className="page-hero-title-bottom">系统判断后生成可确认的顾问初稿</span>
+              <span className="page-hero-title-top">输入一句需求</span>
+              <span className="page-hero-title-bottom">系统先判断，再帮你生成新顾问</span>
             </h1>
             <p className="page-hero-intro">
-              你可以输入真实人物、主题型专家，或一个你想要的顾问方向。系统会先判断是否需要你选方向，再生成画像和 Skill。
+              支持两种方式：直接输入人物或主题，也可以先描述你想要什么样的顾问方向。只有在创建链路里做判断，不会跳去现有顾问聊天。
             </p>
           </div>
           <div className="advisor-hero-actions">
