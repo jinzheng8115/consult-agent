@@ -33,6 +33,42 @@ _TONE_HINTS = {
     "结构化": ("框架", "方法", "步骤", "systematic"),
 }
 _LIMIT_TOKENS = ("边界", "限制", "不适合", "不负责", "不能替代", "避免")
+_LOW_SIGNAL_HOST_TOKENS = (
+    "podcasts.apple.com",
+    "podnews.net",
+    "xiaoyuzhoufm.com",
+    "listennotes.com",
+    "open.spotify.com",
+)
+_LOW_SIGNAL_URL_TOKENS = (
+    "/podcast/",
+    "/episodes",
+    "/episode/",
+    "/rss",
+)
+_LOW_SIGNAL_TEXT_TOKENS = (
+    "apple podcasts",
+    "podcast episode list",
+    "episodes",
+    "rss feed",
+    "相关内容",
+    "图表来源",
+    "听播客",
+    "已订阅",
+    "privacy:",
+    "loading",
+    "问卷链接",
+    "仅供参考，不构成任何市场预测",
+)
+_TIMESTAMP_PATTERN = re.compile(r"(?:^|[\s(])\d{1,2}:\d{2}(?::\d{2})?(?:[\s)|]|$)")
+_RECENCY_BADGE_PATTERN = re.compile(r"\b\d+\s*(?:[smhd]|sec|min|hrs?|days?)\s+ago\b", flags=re.I)
+_EMOJI_PATTERN = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\U00002700-\U000027BF"
+    "\U00002600-\U000026FF"
+    "]",
+)
 
 
 def search_web(query: str, max_results: int = 5) -> list[dict[str, str]]:
@@ -296,6 +332,8 @@ def execute_research_plan(
     query = _build_search_query(request_payload, plan)
     raw_results = search_web(query, max_results=max_sources)
     results = raw_results if isinstance(raw_results, list) else []
+    subject = extract_advisor_subject(request_payload.get("name"))
+    advisor_type = str(plan.get("advisorType") or "").strip()
 
     sources: list[dict[str, object]] = []
     extractions: list[dict[str, object]] = []
@@ -308,6 +346,14 @@ def execute_research_plan(
 
         source_id = f"src_{len(sources) + 1}"
         title = str(item.get("title") or url).strip() or url
+        if _should_skip_search_result(
+            url=url,
+            title=title,
+            summary=str(item.get("summary") or ""),
+            advisor_type=advisor_type,
+            subject=subject,
+        ):
+            continue
         embedded_text = _extract_embedded_result_text(item, max_chars=max_fetch_chars)
         try:
             text = embedded_text or fetch_page_text(url, max_chars=max_fetch_chars)
@@ -325,6 +371,17 @@ def execute_research_plan(
                     "summary": f"读取失败：{exc}",
                 }
             )
+            continue
+
+        text = _sanitize_source_text(text)
+        if not text:
+            continue
+        if advisor_type == "public_figure" and not _content_mentions_subject(
+            text,
+            subject=subject,
+            title=title,
+            summary=str(item.get("summary") or ""),
+        ):
             continue
 
         sources.append(
@@ -368,7 +425,7 @@ def _build_search_query(
         ]
     )
     if advisor_type == "public_figure":
-        segments.append("访谈 观点 播客")
+        segments.append("访谈 观点 方法论")
     elif advisor_type == "topic_advisor":
         segments.append("framework guide best practices")
     return " ".join(segments[:4]).strip()
@@ -403,11 +460,11 @@ def _resolve_search_result_url(raw_url: str) -> str | None:
 def _extract_embedded_result_text(item: dict[str, object], *, max_chars: int) -> str:
     raw_content = str(item.get("rawContent") or "").strip()
     if raw_content:
-        return _compact_text(raw_content)[: max(1, int(max_chars or 12000))]
+        return _sanitize_source_text(raw_content)[: max(1, int(max_chars or 12000))]
 
     summary = str(item.get("summary") or "").strip()
     if summary:
-        return _compact_text(summary)[: max(1, int(max_chars or 12000))]
+        return _sanitize_source_text(summary)[: max(1, int(max_chars or 12000))]
 
     return ""
 
@@ -477,7 +534,11 @@ def _strip_tags(text: str) -> str:
 
 def _split_sentences(text: str) -> list[str]:
     sentences = re.split(r"[。！？!?；;\n]+", text)
-    return [sentence.strip(" ，,.;:") for sentence in sentences if sentence.strip(" ，,.;:")]
+    return [
+        cleaned
+        for sentence in sentences
+        if (cleaned := _clean_sentence(sentence))
+    ]
 
 
 def _find_sentence_matches(
@@ -488,6 +549,8 @@ def _find_sentence_matches(
 ) -> list[str]:
     matches: list[str] = []
     for sentence in sentences:
+        if _is_noise_sentence(sentence):
+            continue
         if any(keyword.lower() in sentence.lower() for keyword in keywords):
             matches.append(sentence[:120])
         if len(matches) >= limit:
@@ -507,3 +570,105 @@ def _dedupe(items: object, *, limit: int | None = None) -> list[str]:
         if limit is not None and len(deduped) >= limit:
             break
     return deduped
+
+
+def _should_skip_search_result(
+    *,
+    url: str,
+    title: str,
+    summary: str,
+    advisor_type: str,
+    subject,
+) -> bool:
+    normalized_url = str(url or "").strip().lower()
+    normalized_title = str(title or "").strip().lower()
+    normalized_summary = str(summary or "").strip().lower()
+
+    if any(token in normalized_url for token in _LOW_SIGNAL_HOST_TOKENS + _LOW_SIGNAL_URL_TOKENS):
+        return True
+    if any(token in normalized_title for token in _LOW_SIGNAL_TEXT_TOKENS):
+        return True
+    if advisor_type == "public_figure" and not _content_mentions_subject(
+        " ".join((title, summary)),
+        subject=subject,
+        title=title,
+        summary=summary,
+    ):
+        return True
+    return False
+
+
+def _sanitize_source_text(text: str) -> str:
+    compact = _compact_text(text)
+    if not compact:
+        return ""
+
+    sentences = re.split(r"[。！？!?；;\n]+", compact)
+    cleaned_sentences = [
+        cleaned
+        for sentence in sentences
+        if (cleaned := _clean_sentence(sentence))
+    ]
+    if cleaned_sentences:
+        return "。".join(cleaned_sentences)
+    return ""
+
+
+def _clean_sentence(sentence: str) -> str:
+    cleaned = str(sentence or "").strip(" ，,.;:[]()（）|/\\")
+    cleaned = _RECENCY_BADGE_PATTERN.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        return ""
+    if _is_noise_sentence(cleaned):
+        return ""
+    return cleaned
+
+
+def _is_noise_sentence(sentence: str) -> bool:
+    normalized = str(sentence or "").strip()
+    if not normalized:
+        return True
+    lowered = normalized.lower()
+    if _TIMESTAMP_PATTERN.search(normalized):
+        return True
+    if any(token in lowered for token in _LOW_SIGNAL_TEXT_TOKENS):
+        return True
+    if len(_EMOJI_PATTERN.findall(normalized)) >= 1:
+        return True
+    digit_ratio = sum(char.isdigit() for char in normalized) / max(len(normalized), 1)
+    if digit_ratio >= 0.2:
+        return True
+    if normalized.count("...") >= 1 or "........................" in normalized:
+        return True
+    return False
+
+
+def _content_mentions_subject(
+    text: str,
+    *,
+    subject,
+    title: str,
+    summary: str,
+) -> bool:
+    candidate = " ".join(
+        segment
+        for segment in (text, title, summary)
+        if segment
+    ).lower()
+    canonical = subject.canonical_name.strip().lower()
+    if not canonical:
+        return False
+    if canonical.replace(" ", "") and canonical.replace(" ", "") in candidate.replace(" ", ""):
+        return True
+
+    if " " in canonical:
+        parts = [part for part in canonical.split(" ") if len(part) >= 3]
+        if len(parts) >= 2 and sum(part in candidate for part in parts) >= 2:
+            return True
+
+    for descriptor in subject.descriptors:
+        descriptor_text = str(descriptor or "").strip().lower()
+        if descriptor_text and descriptor_text in candidate:
+            return True
+    return False

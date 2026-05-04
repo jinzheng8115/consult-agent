@@ -286,6 +286,17 @@ def test_extract_advisor_subject_strips_trailing_role_suffix_for_public_figure_i
     assert classify_advisor_request({"name": "段永平顾问"}) == "public_figure"
 
 
+def test_generic_advisor_direction_is_not_misclassified_as_public_figure():
+    payload = {
+        "name": "虚拟货币投资复盘顾问",
+        "focus": "投资判断与风险复盘",
+        "use_case": "帮助用户复盘虚拟货币投资选择、识别项目假设和风险",
+        "notes": "强调赔率、假设验证、监管风险和认知偏差。",
+    }
+
+    assert classify_advisor_request(payload) == "known_topic_or_brand"
+
+
 def test_custom_advisor_plan_disables_public_web_by_default():
     plan = build_research_plan(
         {
@@ -421,7 +432,55 @@ def test_executor_public_figure_query_includes_normalized_name_and_descriptor(mo
     assert captured_queries
     assert "Jeff Cavaliere" in captured_queries[0]
     assert "油管健身博主" in captured_queries[0]
-    assert "访谈 观点 播客" in captured_queries[0]
+    assert "访谈 观点 方法论" in captured_queries[0]
+
+
+def test_executor_filters_low_signal_podcast_sources_and_timestamp_noise(monkeypatch):
+    monkeypatch.setattr(
+        "app.advisor_builds.research_executor.search_web",
+        lambda query, max_results=5: [
+            {
+                "url": "https://podcasts.apple.com/us/podcast/random-show/id123",
+                "title": "Random Show - Apple Podcasts",
+                "summary": "Episodes Random Show",
+                "searchProvider": "tavily",
+            },
+            {
+                "url": "https://example.com/jeff-interview",
+                "title": "Jeff Cavaliere interview",
+                "summary": "Jeff Cavaliere shares training principles.",
+                "searchProvider": "duckduckgo",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        "app.advisor_builds.research_executor.fetch_page_text",
+        lambda url, max_chars=12000: (
+            "31:25 Jeff Cavaliere 相关内容 图表来源。"
+            "Jeff Cavaliere 强调训练时先保证动作标准，再逐步提高负荷。"
+            if "jeff-interview" in url
+            else "Episodes Random Show"
+        ),
+    )
+
+    result = execute_research_plan(
+        {"name": "Jeff Cavaliere(油管健身博主）", "use_case": "健身训练建议"},
+        {
+            "advisorType": "public_figure",
+            "slots": ["identity", "signature_beliefs", "tone"],
+            "publicWebEnabled": True,
+            "retrievalBudget": {"maxSources": 5, "maxFetchChars": 12000},
+        },
+    )
+
+    assert len(result["sources"]) == 1
+    assert result["sources"][0]["url"] == "https://example.com/jeff-interview"
+    assert result["sources"][0]["status"] == "ok"
+    joined_beliefs = " ".join(result["extractions"][0]["beliefs"])
+    joined_patterns = " ".join(result["extractions"][0]["patterns"])
+    assert "31:25" not in joined_beliefs
+    assert "图表来源" not in joined_beliefs
+    assert "31:25" not in joined_patterns
 
 
 def test_search_web_merges_tavily_and_duckduckgo_results(monkeypatch):
@@ -626,6 +685,51 @@ def test_synthesizer_merges_extractions_and_scores_quality():
     assert result["score"]["overallTier"] == "strong"
     assert result["score"]["coverageScore"] >= 0.6
     assert result["score"]["hallucinationRisk"] <= 0.4
+
+
+def test_synthesizer_sanitizes_noisy_research_signals_before_profile_generation():
+    result = synthesize_research_assets(
+        plan={"advisorType": "public_figure", "slots": ["identity", "signature_beliefs", "tone"]},
+        sources=[
+            {
+                "id": "src_1",
+                "url": "https://example.com/source-1",
+                "title": "有效访谈",
+                "sourceType": "web",
+                "credibility": "high",
+                "status": "ok",
+                "selected": True,
+                "summary": "强调训练原则。",
+            }
+        ],
+        extractions=[
+            {
+                "sourceId": "src_1",
+                "beliefs": [
+                    "31:25 一位以你为核心的顾问，会先倾听和理解你",
+                    "先保证动作标准，再逐步提高负荷",
+                ],
+                "patterns": [
+                    "Apple Podcasts Episodes",
+                    "先看动作质量，再决定是否加重",
+                ],
+                "tone": ["直接"],
+                "cases": ["相关内容 图表来源"],
+                "limits": [],
+                "supportingSnippets": [
+                    "31:25 一位以你为核心的顾问，会先倾听和理解你",
+                    "先保证动作标准，再逐步提高负荷",
+                ],
+                "sourceQualityNotes": [],
+            }
+        ],
+        request_payload={"name": "Jeff Cavaliere", "use_case": "健身训练建议"},
+    )
+
+    assert "31:25 一位以你为核心的顾问，会先倾听和理解你" not in result["signals"]["signatureBeliefs"]
+    assert "Apple Podcasts Episodes" not in result["signals"]["decisionPatterns"]
+    assert all("31:25" not in item for item in result["signals"]["supportingEvidence"])
+    assert "先保证动作标准，再逐步提高负荷" in result["signals"]["signatureBeliefs"]
 
 
 def test_synthesizer_emits_warnings_for_weak_research():

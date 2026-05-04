@@ -31,6 +31,44 @@ _TOPIC_HINTS = (
     "gpt",
     "ai",
 )
+_GENERIC_ADVISOR_NAME_TOKENS = (
+    "投资",
+    "复盘",
+    "增长",
+    "产品",
+    "运营",
+    "营销",
+    "创业",
+    "健身",
+    "训练",
+    "交易",
+    "策略",
+    "分析",
+    "规划",
+    "管理",
+    "咨询",
+    "理财",
+    "品牌",
+    "内容",
+    "写作",
+    "销售",
+    "招聘",
+    "面试",
+    "学习",
+    "教育",
+)
+_SUMMARY_NOISE_TOKENS = (
+    "apple podcasts",
+    "podcast episode list",
+    "episodes",
+    "rss feed",
+    "相关内容",
+    "图表来源",
+    "听播客",
+    "已订阅",
+    "privacy:",
+    "loading",
+)
 
 _PUBLIC_FIGURE_SIGNAL_PRESETS: dict[str, dict[str, object]] = {
     "段永平": {
@@ -92,6 +130,8 @@ def classify_advisor_request(request_payload: dict[str, object]) -> ResearchMode
 
     if any(token in custom_context for token in _CUSTOM_HINTS):
         return "custom_or_fictional"
+    if _looks_like_topic_or_generic_advisor(subject, request_payload):
+        return "known_topic_or_brand"
     if _looks_like_public_figure_name(subject.canonical_name):
         return "public_figure"
     if any(token in combined for token in _TOPIC_HINTS):
@@ -260,6 +300,10 @@ def _looks_like_public_figure_name(name: str) -> bool:
         return _looks_like_latin_public_figure_name(normalized_name)
     if any(token in compact_name for token in ("顾问", "老师", "团队", "公司", "内部")):
         return False
+    if any(token in compact_name for token in _GENERIC_ADVISOR_NAME_TOKENS):
+        return False
+    if len(compact_name) > 6:
+        return False
     return all("\u4e00" <= char <= "\u9fff" for char in compact_name)
 
 
@@ -287,6 +331,34 @@ def _looks_like_latin_public_figure_name(name: str) -> bool:
         cleaned_parts.append(cleaned)
 
     return len(cleaned_parts) >= 2
+
+
+def _looks_like_topic_or_generic_advisor(
+    subject: AdvisorSubject,
+    request_payload: dict[str, object],
+) -> bool:
+    normalized_name = subject.canonical_name.replace(" ", "").strip().lower()
+    if not normalized_name:
+        return False
+
+    combined = " ".join(
+        segment
+        for segment in (
+            subject.canonical_name,
+            *subject.descriptors,
+            str(request_payload.get("focus") or "").strip(),
+            str(request_payload.get("use_case") or "").strip(),
+        )
+        if segment
+    ).lower()
+
+    if any(token in normalized_name for token in _GENERIC_ADVISOR_NAME_TOKENS):
+        return True
+    if any(token in combined for token in _TOPIC_HINTS):
+        return True
+    if all("\u4e00" <= char <= "\u9fff" for char in normalized_name) and len(normalized_name) > 6:
+        return True
+    return False
 
 
 def _strip_trailing_role_suffix(name: str) -> str:
@@ -554,11 +626,21 @@ def _build_research_summary(
             "## 研究来源",
         ]
     )
-    if sources:
-        for source in sources:
+    visible_sources = [
+        source
+        for source in sources
+        if str(source.get("status") or "").strip() == "ok"
+        and (
+            source.get("kind") == "user_reference"
+            or str(source.get("sourceType") or "").strip() != "web"
+            or bool(source.get("selected", True))
+        )
+    ]
+    if visible_sources:
+        for source in visible_sources:
             title = source.get("title") or "未命名来源"
             url = source.get("url") or "local://heuristic"
-            summary = source.get("summary") or "无摘要"
+            summary = _sanitize_summary_text(source.get("summary") or "无摘要")
             lines.append(f"- {title} ({url})：{summary}")
     else:
         lines.append("- 当前没有外部来源，后续可通过用户补充资料增强。")
@@ -573,3 +655,15 @@ def _clean_signal_list(value: object) -> list[str]:
     else:
         return []
     return [str(item).strip() for item in items if str(item).strip()]
+
+
+def _sanitize_summary_text(value: object) -> str:
+    normalized = " ".join(str(value or "").split()).strip()
+    if not normalized:
+        return "无摘要"
+    if re.search(r"(?:^|[\s(])\d{1,2}:\d{2}(?::\d{2})?(?:[\s)|]|$)", normalized):
+        return "来源文本含较多目录或转录噪声，已省略正文摘要。"
+    lowered = normalized.lower()
+    if any(token in lowered for token in _SUMMARY_NOISE_TOKENS):
+        return "来源文本更偏平台目录或导流信息，已仅保留来源标识。"
+    return normalized[:240]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import re
 
 from .research import (
     ResearchMode,
@@ -21,6 +22,19 @@ _GENERIC_SIGNAL_TOKENS = (
     "问题分析",
     "行动建议",
     "综合抽象",
+)
+_NOISE_SIGNAL_TOKENS = (
+    "apple podcasts",
+    "podcast episode list",
+    "episodes",
+    "rss feed",
+    "相关内容",
+    "图表来源",
+    "听播客",
+    "已订阅",
+    "privacy:",
+    "loading",
+    "问卷链接",
 )
 
 
@@ -280,11 +294,21 @@ def _collect_weighted_strings(
         if not isinstance(extraction, dict):
             continue
         weight = _source_weight(source)
-        for item in _clean_string_list(extraction.get(key), limit=limit, item_limit=item_limit):
+        for item in _clean_string_list(
+            extraction.get(key),
+            limit=limit,
+            item_limit=item_limit,
+            sanitize_noise=True,
+        ):
             scores[item] += weight
     if scores:
         return scores
-    for item in _clean_string_list(fallback, limit=limit, item_limit=item_limit):
+    for item in _clean_string_list(
+        fallback,
+        limit=limit,
+        item_limit=item_limit,
+        sanitize_noise=True,
+    ):
         scores[item] += 0.35
     return scores
 
@@ -550,7 +574,7 @@ def _build_persona_summary(
     use_case = str(request_payload.get("use_case") or "").strip()
     segments = [beliefs[0] if beliefs else "", patterns[0] if patterns else "", tones[0] if tones else ""]
     signal_summary = "、".join(segment for segment in segments if segment)
-    case_summary = f"，参考线索包括{cases[0]}" if cases else ""
+    case_summary = f"，参考线索包括{cases[0][:60]}" if cases else ""
     base = signal_summary or focus or use_case or "用户定义的顾问任务"
     return f"当前研究{overall_tier}度为主，突出{base}{case_summary}。"
 
@@ -591,6 +615,7 @@ def _clean_string_list(
     *,
     limit: int,
     item_limit: int = 120,
+    sanitize_noise: bool = False,
 ) -> list[str]:
     if isinstance(value, str):
         items = [value]
@@ -602,7 +627,10 @@ def _clean_string_list(
     cleaned: list[str] = []
     seen: set[str] = set()
     for item in items:
-        candidate = str(item).strip()[:item_limit]
+        candidate = str(item).strip()
+        if sanitize_noise:
+            candidate = _sanitize_signal_candidate(candidate)
+        candidate = candidate[:item_limit]
         if not candidate or candidate in seen:
             continue
         cleaned.append(candidate)
@@ -610,6 +638,25 @@ def _clean_string_list(
         if len(cleaned) >= limit:
             break
     return cleaned
+
+
+def _sanitize_signal_candidate(value: str) -> str:
+    normalized = " ".join(str(value or "").split()).strip(" ，,.;:[]()（）|/\\")
+    if not normalized:
+        return ""
+    lowered = normalized.lower()
+    if re.search(r"(?:^|[\s(])\d{1,2}:\d{2}(?::\d{2})?(?:[\s)|]|$)", normalized):
+        return ""
+    if any(token in lowered for token in _NOISE_SIGNAL_TOKENS):
+        return ""
+    if re.search(r"[🌀-🫿✀-➿☀-⛿]", normalized):
+        return ""
+    if normalized.count("...") >= 1 or "........................" in normalized:
+        return ""
+    digit_ratio = sum(char.isdigit() for char in normalized) / max(len(normalized), 1)
+    if digit_ratio >= 0.2:
+        return ""
+    return normalized
 
 
 def _dedupe_string_list(
