@@ -170,9 +170,66 @@ def test_create_intake_returns_direct_build_for_named_person():
     assert result.prefill.name == "Jeff Cavaliere"
 
 
+def test_create_intake_treats_ascii_parenthesized_person_as_direct_build():
+    result = create_intake({"query": "Jeff Cavaliere (YouTube trainer)"})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == "Jeff Cavaliere"
+
+
+@pytest.mark.parametrize(
+    ("query", "expected_name"),
+    [
+        ("巴菲特（投资）", "巴菲特"),
+        ("纳瓦尔（创业投资）", "纳瓦尔"),
+    ],
+)
+def test_create_intake_treats_chinese_name_with_descriptor_as_direct_build(
+    query, expected_name
+):
+    result = create_intake({"query": query})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == expected_name
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "投资判断（偏风险）",
+        "内容增长（小红书）",
+    ],
+)
+def test_create_intake_treats_parenthesized_generic_needs_as_candidate_choice(query):
+    result = create_intake({"query": query})
+
+    assert result.mode == "candidate_choice"
+    assert result.prefill is None
+    assert len(result.candidates) >= 2
+
+
 def test_create_intake_returns_candidate_choice_for_vague_need():
     result = create_intake({"query": "我想找一个更会做投资判断的人"})
 
     assert result.mode == "candidate_choice"
     assert len(result.candidates) >= 2
     assert all(candidate.prefill.name for candidate in result.candidates)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "投资判断",
+        "风险评估",
+        "内容增长",
+        "我想创建一个投资顾问",
+    ],
+)
+def test_create_intake_routes_vague_or_generic_needs_to_candidate_choice(query):
+    result = create_intake({"query": query})
+
+    assert result.mode == "candidate_choice"
+    assert result.prefill is None
+    assert len(result.candidates) >= 2

@@ -10,16 +10,67 @@ from app.advisor_create_intake.schemas import (
 )
 from app.advisor_create_intake.templates import CREATE_DIRECTION_TEMPLATES, CreateDirectionTemplate
 
+_GENERIC_NEED_TERMS = (
+    "投资",
+    "判断",
+    "风险",
+    "评估",
+    "内容",
+    "增长",
+    "顾问",
+    "视角",
+    "方向",
+    "策略",
+)
+
+_INTAKE_INTENT_PREFIXES = (
+    "我想",
+    "想找",
+    "想要",
+    "帮我",
+    "创建",
+    "建立",
+    "做一个",
+)
+
+
+def _looks_like_name_fragment(value: str) -> bool:
+    normalized = value.strip()
+    if any(term in normalized for term in _GENERIC_NEED_TERMS):
+        return False
+    if any(prefix in normalized for prefix in _INTAKE_INTENT_PREFIXES):
+        return False
+    if re.fullmatch(r"[\u4e00-\u9fff·]{2,8}", normalized):
+        return True
+    if re.fullmatch(r"[A-Za-z][A-Za-z .'-]{1,30}", normalized):
+        return True
+    if re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+){1,3}", normalized):
+        return True
+    return False
+
 
 def _looks_like_named_target(query: str) -> bool:
-    if "顾问" in query or "视角" in query:
+    normalized = query.strip()
+    lowered = normalized.lower()
+
+    if not normalized:
+        return False
+    if "（" in normalized and "）" in normalized:
+        prefix = normalized.split("（", 1)[0].strip()
+        if _looks_like_name_fragment(prefix):
+            return True
+    if "(" in normalized and ")" in normalized and re.search(r"[A-Za-z]", normalized):
+        prefix = normalized.split("(", 1)[0].strip()
+        if _looks_like_name_fragment(prefix):
+            return True
+    if any(term in normalized for term in _GENERIC_NEED_TERMS):
+        return False
+    if any(prefix in normalized for prefix in _INTAKE_INTENT_PREFIXES):
+        return False
+    if _looks_like_name_fragment(normalized):
         return True
-    if "（" in query and "）" in query:
-        return True
-    if re.fullmatch(r"[\u4e00-\u9fff·]{2,8}", query):
-        return True
-    if re.fullmatch(r"[A-Za-z][A-Za-z .'-]{1,30}", query):
-        return True
+    if lowered.startswith("the "):
+        return False
     return False
 
 
