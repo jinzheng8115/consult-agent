@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 CandidateType = Literal["persona_direction", "theme_direction", "advisor_direction"]
+CandidateRank = Literal["primary", "alternative"]
+CreationType = Literal["persona", "direction"]
+GenerationSource = Literal["llm", "template_fallback"]
 IntakeMode = Literal["direct_build", "candidate_choice"]
 
 
@@ -30,6 +33,8 @@ class AdvisorCreateCandidate(BaseModel):
     key: str
     name: str
     candidateType: CandidateType
+    candidateRank: CandidateRank = "alternative"
+    generationSource: GenerationSource = "template_fallback"
     coreLens: str = Field(min_length=1)
     whyFit: str = Field(min_length=1)
     limitations: str = Field(min_length=1)
@@ -38,6 +43,7 @@ class AdvisorCreateCandidate(BaseModel):
 
 class AdvisorCreateIntakeRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
+    creationType: CreationType
     useCase: str | None = Field(default=None, max_length=240)
     notes: str | None = Field(default=None, max_length=2000)
 
@@ -61,6 +67,8 @@ class AdvisorCreateIntakeResponse(BaseModel):
                 raise ValueError("candidate_choice responses require at least one candidate")
             if self.prefill is not None:
                 raise ValueError("candidate_choice responses must not include prefill")
+            for index, candidate in enumerate(self.candidates):
+                candidate.candidateRank = "primary" if index == 0 else "alternative"
             return self
 
         if self.mode == "direct_build":

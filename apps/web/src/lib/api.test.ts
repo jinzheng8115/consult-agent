@@ -243,6 +243,8 @@ describe("buildChatPayload", () => {
             key: "investment-decision",
             name: "投资决策复盘顾问",
             candidateType: "advisor_direction",
+            candidateRank: "primary",
+            generationSource: "llm",
             coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
             whyFit: "更像是在找一种判断框架。",
             limitations: "不提供实时荐股。",
@@ -264,10 +266,19 @@ describe("buildChatPayload", () => {
     await expect(
       requestAdvisorCreateIntake({
         query: "我想找一个更会做投资判断的人",
+        creationType: "direction",
         useCase: "帮我复盘投资决策",
         notes: "强调赔率和风险暴露",
       }),
-    ).resolves.toMatchObject({ mode: "candidate_choice" });
+    ).resolves.toMatchObject({
+      mode: "candidate_choice",
+      candidates: [
+        expect.objectContaining({
+          candidateRank: "primary",
+          generationSource: "llm",
+        }),
+      ],
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       `${getApiBaseUrl()}/api/advisor-create/intake`,
       expect.objectContaining({
@@ -275,6 +286,7 @@ describe("buildChatPayload", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: "我想找一个更会做投资判断的人",
+          creationType: "direction",
           useCase: "帮我复盘投资决策",
           notes: "强调赔率和风险暴露",
         }),

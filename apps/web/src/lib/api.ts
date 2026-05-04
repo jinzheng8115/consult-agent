@@ -102,6 +102,7 @@ export type AdvisorBuildCreatePayload = {
 
 export type AdvisorCreateIntakePayload = {
   query: string;
+  creationType: "persona" | "direction";
   useCase?: string;
   notes?: string;
 };
@@ -120,6 +121,8 @@ export type AdvisorCreateCandidate = {
   key: string;
   name: string;
   candidateType: "persona_direction" | "theme_direction" | "advisor_direction";
+  candidateRank: "primary" | "alternative";
+  generationSource: "llm" | "template_fallback";
   coreLens: string;
   whyFit: string;
   limitations: string;
@@ -579,6 +582,37 @@ function normalizeAdvisorBuildStatus(
   };
 }
 
+function normalizeAdvisorCreateCandidate(
+  value: AdvisorCreateCandidate,
+): AdvisorCreateCandidate {
+  return {
+    ...value,
+    candidateRank: value.candidateRank,
+    generationSource: value.generationSource,
+    prefill: {
+      ...value.prefill,
+    },
+  };
+}
+
+function normalizeAdvisorCreateIntakeResult(
+  value: AdvisorCreateIntakeResult,
+): AdvisorCreateIntakeResult {
+  if (value.mode === "candidate_choice") {
+    return {
+      ...value,
+      candidates: value.candidates.map(normalizeAdvisorCreateCandidate),
+    };
+  }
+
+  return {
+    ...value,
+    prefill: {
+      ...value.prefill,
+    },
+  };
+}
+
 export function buildChatPayload(payload: ChatPayload): ChatPayload {
   return payload;
 }
@@ -703,7 +737,9 @@ export async function requestAdvisorCreateIntake(
     );
   }
 
-  return (await response.json()) as AdvisorCreateIntakeResult;
+  return normalizeAdvisorCreateIntakeResult(
+    (await response.json()) as AdvisorCreateIntakeResult,
+  );
 }
 
 export async function getAdvisorBuild(buildId: string): Promise<AdvisorBuildStatus> {
