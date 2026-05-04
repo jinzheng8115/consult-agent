@@ -4,7 +4,13 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.advisor_builds import service as advisor_build_service
+from app.advisor_builds.prompts import (
+    SKILL_PROMPT_GUARDRAILS,
+    SYSTEM_GUARDRAIL_GROUPS,
+    USER_GUARDRAIL_GROUPS,
+)
 from app.advisor_builds import workflow as advisor_build_workflow
+from app.advisor_builds.prompts import build_skill_messages
 from app.advisor_builds.profile import clean_string_list, fallback_profile, normalize_profile
 from app.advisor_builds.schemas import AdvisorBuildCreateRequest, AdvisorBuildValidation
 from app.main import app
@@ -23,6 +29,53 @@ def _clean_build_artifacts(build_id: str | None, slug: str | None) -> None:
             ignore_errors=True,
         )
     refresh_personas()
+
+
+def test_build_skill_messages_includes_source_leakage_guardrails():
+    messages = build_skill_messages(
+        slug="test-advisor",
+        request_payload={
+            "name": "测试顾问",
+            "focus": "产品判断",
+            "use_case": "帮助用户做取舍",
+            "notes": "回答要短，先澄清边界。",
+        },
+        research_summary="调研摘要",
+        research_signals={"qualityTier": "weak"},
+        research_score={"overallTier": "weak"},
+        research_sources=[
+            {
+                "kind": "web",
+                "title": "示例来源",
+                "url": "https://example.com/source",
+                "status": "ok",
+                "selected": True,
+            }
+        ],
+        profile={"routerSummary": "适合帮助用户做产品判断。"},
+        template="# 模板参考",
+        extraction="抽取方法",
+    )
+
+    system_prompt = messages[0]["content"]
+    user_prompt = messages[1]["content"]
+
+    expected_system_rules = [
+        rule
+        for group in SYSTEM_GUARDRAIL_GROUPS
+        for rule in SKILL_PROMPT_GUARDRAILS[group]
+    ]
+    expected_user_rules = [
+        rule
+        for group in USER_GUARDRAIL_GROUPS
+        for rule in SKILL_PROMPT_GUARDRAILS[group]
+    ]
+
+    for rule in expected_system_rules:
+        assert rule in system_prompt
+
+    for rule in expected_user_rules:
+        assert rule in user_prompt
 
 
 def test_advisor_build_route_requires_feature_flag(monkeypatch):

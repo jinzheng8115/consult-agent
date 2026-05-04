@@ -10,6 +10,38 @@ _PROMPT_RESEARCH_SUMMARY_LIMIT = 3200
 _PROMPT_TEMPLATE_LIMIT = 2600
 _PROMPT_EXTRACTION_LIMIT = 1800
 
+SKILL_PROMPT_GUARDRAILS = {
+    "leakage": (
+        "不要把关键词串、模板名、平台名、页面导航词写进最终 SKILL.md。",
+        "不要把多个主体混进同一份顾问文案，例如某 AI 助手认为、某模板建议。",
+        "不要残留抓取标题或来源清单式原文片段。",
+    ),
+    "openers": (
+        "如果写开场问题、示例提问或 conversation starters，必须像真实用户自然会发出的提问，"
+        "不要把调研摘要、来源标题、关键词说明直接改写成开场问题。",
+    ),
+    "fit": (
+        "适合咨询只能写任务类型、问题类型或决策场景，不要写来源说明、人物外评或泛泛口号。",
+    ),
+    "not_fit": (
+        "不适合处理只能写能力边界，不能写方法论观点、替代方案或其他具体建议。",
+    ),
+    "uncertainty": (
+        "如果资料不足，优先降低确定性，避免把弱证据包装成确定结论，不要用通用空话填满结构。",
+    ),
+}
+
+SYSTEM_GUARDRAIL_GROUPS = ("leakage", "openers", "fit", "not_fit", "uncertainty")
+USER_GUARDRAIL_GROUPS = ("leakage", "openers", "fit", "not_fit", "uncertainty")
+
+
+def _join_guardrails(groups: tuple[str, ...], *, numbered: bool = False) -> str:
+    items = [item for group in groups for item in SKILL_PROMPT_GUARDRAILS[group]]
+    if not numbered:
+        return "".join(items)
+
+    return "\n".join(f"{index}. {item}" for index, item in enumerate(items, start=6))
+
 
 def build_profile_messages(
     request_payload: dict[str, object],
@@ -80,6 +112,7 @@ def build_skill_messages(
                 "一手来源 / 二手来源 / 用户补充与系统依据 / 研究备注；"
                 "不要把整段 research_summary 原样粘贴进 SKILL.md。"
                 "研究质量较弱时，必须主动降低确定性并强化边界说明。"
+                f"{_join_guardrails(SYSTEM_GUARDRAIL_GROUPS)}"
             ),
         },
         {
@@ -102,7 +135,8 @@ def build_skill_messages(
                 "2. 标题风格要接近内置 example，例如“某某 · 思维操作系统”。\n"
                 "3. 回答工作流要像内置 example 一样，说明什么问题先补事实、什么问题直接进入框架分析。\n"
                 "4. 附录里的来源要给可追溯标题与 URL/出处提示，但保持简洁。\n"
-                "5. 不要输出“调研摘要”整段转储；如果需要总结，放到“研究备注”里，用 3-6 条短 bullet。"
+                "5. 不要输出“调研摘要”整段转储；如果需要总结，放到“研究备注”里，用 3-6 条短 bullet。\n"
+                f"{_join_guardrails(USER_GUARDRAIL_GROUPS, numbered=True)}"
             ),
         },
     ]
