@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.advisor_create_intake.router import router as advisor_create_intake_router
 from app.advisor_router.router import router as advisor_router
 from app.advisor_builds.router import router as advisor_builds_router
 from app.advisor_builds.service import recover_pending_advisor_builds
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(persona_router)
+    app.include_router(advisor_create_intake_router)
     app.include_router(advisor_router)
     app.include_router(advisor_builds_router)
     app.include_router(chat_router)

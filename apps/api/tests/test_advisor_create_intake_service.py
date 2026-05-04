@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from app.advisor_create_intake.service import create_intake
 from app.advisor_create_intake.schemas import (
     AdvisorCreateIntakeRequest,
     AdvisorCreateIntakeResponse,
@@ -159,3 +160,19 @@ def test_response_enforces_mode_specific_shape():
                 ],
             }
         )
+
+
+def test_create_intake_returns_direct_build_for_named_person():
+    result = create_intake({"query": "Jeff Cavaliere（油管健身博主）"})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == "Jeff Cavaliere"
+
+
+def test_create_intake_returns_candidate_choice_for_vague_need():
+    result = create_intake({"query": "我想找一个更会做投资判断的人"})
+
+    assert result.mode == "candidate_choice"
+    assert len(result.candidates) >= 2
+    assert all(candidate.prefill.name for candidate in result.candidates)
