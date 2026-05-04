@@ -137,6 +137,43 @@ describe("AdvisorBuildForm", () => {
     });
   });
 
+  it("sends direction intake for the spec's corrective advisor request", async () => {
+    vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
+      mode: "candidate_choice",
+      normalizedNeed: "用户需要一个纠偏型加密投资顾问方向。",
+      candidates: [
+        {
+          key: "crypto-discipline",
+          name: "加密投资纪律纠偏顾问",
+          candidateType: "advisor_direction",
+          candidateRank: "primary",
+          generationSource: "llm",
+          coreLens: "把交易冲动拆成纪律、节奏和风险暴露。",
+          whyFit: "更像是在寻找纠偏式顾问能力。",
+          limitations: "不提供实时喊单。",
+          prefill: {
+            name: "加密投资纪律纠偏顾问",
+          },
+        },
+      ],
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+
+    await screen.findByRole("button", { name: "按此方向创建" });
+    expect(requestAdvisorCreateIntake).toHaveBeenCalledWith({
+      query: "我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏",
+      creationType: "direction",
+      useCase: undefined,
+      notes: undefined,
+    });
+  });
+
   it("sends persona intake for an explicit persona-like input", async () => {
     vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
       mode: "direct_build",

@@ -17,6 +17,17 @@ type BuildFormView = "idle" | "analyzing" | "candidate_choice" | "draft_confirm"
 type IntakeCreationType = "persona" | "direction";
 
 const TEMP_DIRECTION_PREFIXES = ["我想", "想找", "想要", "帮我", "创建", "建立", "做一个"];
+const TEMP_DIRECTION_REQUEST_MARKERS = [
+  "想做一个顾问",
+  "想做个顾问",
+  "做一个顾问",
+  "做个顾问",
+  "帮我纠偏",
+  "帮我改",
+  "帮我提升",
+  "帮我判断",
+  "帮我复盘",
+];
 const TEMP_GENERIC_DIRECTION_TERMS = [
   "投资",
   "判断",
@@ -46,6 +57,10 @@ function inferTemporaryCreationType(query: string): IntakeCreationType {
   }
 
   if (TEMP_DIRECTION_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    return "direction";
+  }
+
+  if (TEMP_DIRECTION_REQUEST_MARKERS.some((marker) => normalized.includes(marker))) {
     return "direction";
   }
 
