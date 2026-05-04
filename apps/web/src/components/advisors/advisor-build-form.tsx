@@ -14,6 +14,64 @@ type AdvisorBuildFormProps = {
 };
 
 type BuildFormView = "idle" | "analyzing" | "candidate_choice" | "draft_confirm";
+type IntakeCreationType = "persona" | "direction";
+
+const TEMP_DIRECTION_PREFIXES = ["我想", "想找", "想要", "帮我", "创建", "建立", "做一个"];
+const TEMP_GENERIC_DIRECTION_TERMS = [
+  "投资",
+  "判断",
+  "风险",
+  "评估",
+  "内容",
+  "增长",
+  "方向",
+  "策略",
+  "能力",
+];
+
+function looksLikeNameFragment(value: string) {
+  if (/^[\u4e00-\u9fff·]{2,8}$/.test(value)) {
+    return true;
+  }
+  if (/^[A-Za-z][A-Za-z .'-]{1,30}$/.test(value)) {
+    return true;
+  }
+  return /^[A-Z][a-z]+(?: [A-Z][a-z]+){1,3}$/.test(value);
+}
+
+function inferTemporaryCreationType(query: string): IntakeCreationType {
+  const normalized = query.trim();
+  if (!normalized) {
+    return "persona";
+  }
+
+  if (TEMP_DIRECTION_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    return "direction";
+  }
+
+  if (normalized.includes("（") && normalized.includes("）")) {
+    return "persona";
+  }
+
+  if (normalized.includes("(") && normalized.includes(")")) {
+    return "persona";
+  }
+
+  if (/\s*[-—–]+\s*/.test(normalized) || normalized.endsWith("顾问")) {
+    return "persona";
+  }
+
+  const firstToken = normalized.split(/\s+/, 1)[0]?.trim() || "";
+  if (firstToken && firstToken !== normalized && looksLikeNameFragment(firstToken)) {
+    return "persona";
+  }
+
+  if (TEMP_GENERIC_DIRECTION_TERMS.some((term) => normalized.includes(term))) {
+    return "direction";
+  }
+
+  return "persona";
+}
 
 function parseList(value: string) {
   return value
@@ -164,9 +222,12 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
     setPrefill(null);
     setView("analyzing");
     try {
+      // Temporary bridge: preserve the old single-input create-page behavior
+      // until Task 4 adds an explicit persona/direction selector.
+      const creationType = inferTemporaryCreationType(trimmedName);
       const result = await requestAdvisorCreateIntake({
         query: trimmedName,
-        creationType: "persona",
+        creationType,
         useCase: useCase.trim() || undefined,
         notes: notes.trim() || undefined,
       });

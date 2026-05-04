@@ -100,6 +100,68 @@ describe("AdvisorBuildForm", () => {
     });
   });
 
+  it("sends direction intake for a vague need input", async () => {
+    vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
+      mode: "candidate_choice",
+      normalizedNeed: "用户需要投资判断顾问方向。",
+      candidates: [
+        {
+          key: "investment-decision",
+          name: "投资决策复盘顾问",
+          candidateType: "advisor_direction",
+          candidateRank: "primary",
+          generationSource: "llm",
+          coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+          whyFit: "更像是在找一种判断框架。",
+          limitations: "不提供实时荐股。",
+          prefill: {
+            name: "投资决策复盘顾问",
+          },
+        },
+      ],
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "我想找一个更会做投资判断的人" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+
+    await screen.findByRole("button", { name: "按此方向创建" });
+    expect(requestAdvisorCreateIntake).toHaveBeenCalledWith({
+      query: "我想找一个更会做投资判断的人",
+      creationType: "direction",
+      useCase: undefined,
+      notes: undefined,
+    });
+  });
+
+  it("sends persona intake for an explicit persona-like input", async () => {
+    vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
+      mode: "direct_build",
+      normalizedQuery: "Jeff Cavaliere（健身博主）",
+      prefill: {
+        name: "Jeff Cavaliere",
+      },
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "Jeff Cavaliere（健身博主）" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+
+    await screen.findByRole("button", { name: "开始生成顾问" });
+    expect(requestAdvisorCreateIntake).toHaveBeenCalledWith({
+      query: "Jeff Cavaliere（健身博主）",
+      creationType: "persona",
+      useCase: undefined,
+      notes: undefined,
+    });
+  });
+
   it("keeps advanced fields hidden until the user expands them", async () => {
     const onCreated = vi.fn();
     vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
