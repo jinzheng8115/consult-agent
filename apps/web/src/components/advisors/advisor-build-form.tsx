@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 
 import {
   type AdvisorCreateCandidate,
@@ -31,6 +31,40 @@ function mergePrefillList(currentValue: string, nextValue?: string[]) {
   return nextValue && nextValue.length > 0 ? nextValue.join("，") : currentValue;
 }
 
+function serializePrefillText(value?: string) {
+  return value?.trim() || "";
+}
+
+function serializePrefillList(value?: string[]) {
+  return value && value.length > 0 ? value.join("，") : "";
+}
+
+function resolvePrefillText(
+  currentValue: string,
+  nextValue: string | undefined,
+  previousValue: string,
+  resetStaleValue: boolean,
+) {
+  const mergedValue = mergePrefillText(currentValue, nextValue);
+  if (!resetStaleValue || mergedValue !== currentValue || currentValue !== previousValue) {
+    return mergedValue;
+  }
+  return "";
+}
+
+function resolvePrefillList(
+  currentValue: string,
+  nextValue: string[] | undefined,
+  previousValue: string,
+  resetStaleValue: boolean,
+) {
+  const mergedValue = mergePrefillList(currentValue, nextValue);
+  if (!resetStaleValue || mergedValue !== currentValue || currentValue !== previousValue) {
+    return mergedValue;
+  }
+  return "";
+}
+
 export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [view, setView] = useState<BuildFormView>("idle");
   const [name, setName] = useState("");
@@ -46,6 +80,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [prefill, setPrefill] = useState<AdvisorCreatePrefill | null>(null);
   const [candidates, setCandidates] = useState<AdvisorCreateCandidate[]>([]);
+  const lastAppliedPrefillRef = useRef<AdvisorCreatePrefill | null>(null);
   const isAnalyzing = view === "analyzing";
 
   function invalidateDraft() {
@@ -70,14 +105,48 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   }
 
   function applyPrefill(nextPrefill: AdvisorCreatePrefill) {
+    const previousPrefill = lastAppliedPrefillRef.current;
+    const directionChanged =
+      previousPrefill !== null &&
+      serializePrefillText(previousPrefill.name) !== serializePrefillText(nextPrefill.name);
+
     setPrefill(nextPrefill);
     setName((currentValue) => mergePrefillText(currentValue, nextPrefill.name));
-    setFocus((currentValue) => mergePrefillText(currentValue, nextPrefill.focus));
+    setFocus((currentValue) =>
+      resolvePrefillText(
+        currentValue,
+        nextPrefill.focus,
+        serializePrefillText(previousPrefill?.focus),
+        directionChanged,
+      ),
+    );
     setUseCase((currentValue) => mergePrefillText(currentValue, nextPrefill.useCase));
-    setCategories((currentValue) => mergePrefillList(currentValue, nextPrefill.categories));
-    setBestFor((currentValue) => mergePrefillList(currentValue, nextPrefill.bestFor));
-    setNotBestFor((currentValue) => mergePrefillList(currentValue, nextPrefill.notBestFor));
+    setCategories((currentValue) =>
+      resolvePrefillList(
+        currentValue,
+        nextPrefill.categories,
+        serializePrefillList(previousPrefill?.categories),
+        directionChanged,
+      ),
+    );
+    setBestFor((currentValue) =>
+      resolvePrefillList(
+        currentValue,
+        nextPrefill.bestFor,
+        serializePrefillList(previousPrefill?.bestFor),
+        directionChanged,
+      ),
+    );
+    setNotBestFor((currentValue) =>
+      resolvePrefillList(
+        currentValue,
+        nextPrefill.notBestFor,
+        serializePrefillList(previousPrefill?.notBestFor),
+        directionChanged,
+      ),
+    );
     setNotes((currentValue) => mergePrefillText(currentValue, nextPrefill.notes));
+    lastAppliedPrefillRef.current = nextPrefill;
     setView("draft_confirm");
   }
 

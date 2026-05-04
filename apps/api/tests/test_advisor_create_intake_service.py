@@ -185,6 +185,27 @@ def test_create_intake_treats_ascii_parenthesized_person_as_direct_build():
     assert result.prefill.name == "Jeff Cavaliere"
 
 
+def test_create_intake_treats_hyphenated_advisor_direction_as_direct_build():
+    result = create_intake({"query": "AI 增长顾问 - 面向 SaaS 产品"})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == "AI 增长顾问"
+    assert result.prefill.useCase == "面向 SaaS 产品"
+
+
+def test_create_intake_truncates_hyphenated_direction_scene_to_prefill_limit():
+    long_scene = "增长策略" * 70
+
+    result = create_intake({"query": f"AI 增长顾问 - {long_scene}"})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == "AI 增长顾问"
+    assert len(result.prefill.useCase or "") == 240
+    assert result.prefill.useCase == long_scene[:240]
+
+
 @pytest.mark.parametrize(
     ("query", "expected_name"),
     [

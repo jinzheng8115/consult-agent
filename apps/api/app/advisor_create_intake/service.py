@@ -34,6 +34,10 @@ _INTAKE_INTENT_PREFIXES = (
     "做一个",
 )
 
+_ADVISOR_DIRECTION_SUFFIXES = ("顾问",)
+_DIRECTION_SCENE_SPLIT_RE = re.compile(r"\s*[-—–]+\s*", re.ASCII)
+_PREFILL_TEXT_MAX_LENGTH = 240
+
 
 def _looks_like_name_fragment(value: str) -> bool:
     normalized = value.strip()
@@ -50,12 +54,39 @@ def _looks_like_name_fragment(value: str) -> bool:
     return False
 
 
+def _parse_explicit_advisor_direction(query: str) -> tuple[str, str | None] | None:
+    normalized = query.strip()
+    if not normalized:
+        return None
+    if any(normalized.startswith(prefix) for prefix in _INTAKE_INTENT_PREFIXES):
+        return None
+
+    parts = _DIRECTION_SCENE_SPLIT_RE.split(normalized, maxsplit=1)
+    direction_name = parts[0].strip()
+    if not direction_name:
+        return None
+    if not any(direction_name.endswith(suffix) for suffix in _ADVISOR_DIRECTION_SUFFIXES):
+        return None
+
+    use_case = parts[1].strip() if len(parts) == 2 else None
+    return direction_name, use_case or None
+
+
+def _truncate_prefill_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    truncated = value[:_PREFILL_TEXT_MAX_LENGTH].strip()
+    return truncated or None
+
+
 def _looks_like_named_target(query: str) -> bool:
     normalized = query.strip()
     lowered = normalized.lower()
 
     if not normalized:
         return False
+    if _parse_explicit_advisor_direction(normalized) is not None:
+        return True
     if "（" in normalized and "）" in normalized:
         prefix = normalized.split("（", 1)[0].strip()
         if _looks_like_name_fragment(prefix):
@@ -80,6 +111,15 @@ def _build_direct_prefill(
     use_case: str | None,
     notes: str | None,
 ) -> AdvisorCreatePrefill:
+    direction = _parse_explicit_advisor_direction(query)
+    if direction is not None:
+        direction_name, direction_use_case = direction
+        return AdvisorCreatePrefill(
+            name=direction_name,
+            useCase=use_case or _truncate_prefill_text(direction_use_case),
+            notes=notes,
+        )
+
     normalized_name = query.split("（", 1)[0].split("(", 1)[0].strip()
     return AdvisorCreatePrefill(
         name=normalized_name or query,

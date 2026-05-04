@@ -492,4 +492,86 @@ describe("AdvisorBuildForm", () => {
       );
     });
   });
+
+  it("clears candidate-only advanced fields when re-intaking a different explicit direction", async () => {
+    vi.mocked(requestAdvisorCreateIntake)
+      .mockResolvedValueOnce({
+        mode: "candidate_choice",
+        normalizedNeed: "用户需要投资判断顾问方向。",
+        candidates: [
+          {
+            key: "investment-decision",
+            name: "投资决策复盘顾问",
+            candidateType: "advisor_direction",
+            coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+            whyFit: "更像是在找一种判断框架。",
+            limitations: "不提供实时荐股。",
+            prefill: {
+              name: "投资决策复盘顾问",
+              focus: "投资判断与风险复盘",
+              categories: ["投资", "决策"],
+              bestFor: ["投资复盘"],
+              notBestFor: ["实时荐股"],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        mode: "direct_build",
+        normalizedQuery: "AI 战略顾问 - 面向企业 AI 转型",
+        prefill: {
+          name: "AI 战略顾问",
+          useCase: "面向企业 AI 转型",
+        },
+      });
+    vi.mocked(createAdvisorBuild).mockResolvedValue({
+      id: "ab_direction_reset",
+      status: "queued",
+      slug: "ai-strategy-advisor",
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "我想找一个更会做投资判断的人" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "按此方向创建" });
+    fireEvent.click(screen.getByRole("button", { name: "按此方向创建" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+
+    expect(screen.getByLabelText("聚焦方向")).toHaveProperty("value", "投资判断与风险复盘");
+    expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("value", "投资复盘");
+    expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("value", "实时荐股");
+    expect(screen.getByLabelText("分类或标签")).toHaveProperty("value", "投资，决策");
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "AI 战略顾问 - 面向企业 AI 转型" },
+    });
+
+    await screen.findByRole("button", { name: "开始判断并生成" });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+
+    expect(screen.getByLabelText("聚焦方向")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("分类或标签")).toHaveProperty("value", "");
+
+    fireEvent.click(screen.getByRole("button", { name: "开始生成顾问" }));
+
+    await waitFor(() => {
+      expect(createAdvisorBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "AI 战略顾问",
+          focus: undefined,
+          use_case: "面向企业 AI 转型",
+          best_for: [],
+          not_best_for: [],
+          categories: [],
+        }),
+      );
+    });
+  });
 });

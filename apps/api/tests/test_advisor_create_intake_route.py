@@ -9,6 +9,24 @@ def use_stub_provider(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "stub")
 
 
+@pytest.fixture(autouse=True)
+def enable_advisor_creation(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "true")
+
+
+def test_create_intake_route_requires_feature_flag(monkeypatch):
+    monkeypatch.setenv("ADVISOR_CREATION_ENABLED", "false")
+    client = TestClient(create_app())
+
+    response = client.post(
+        "/api/advisor-create/intake",
+        json={"query": "AI 增长顾问 - 面向 SaaS 产品"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "创建顾问功能未启用，请在 .env 中设置 ADVISOR_CREATION_ENABLED=true。"
+
+
 def test_create_intake_route_exposes_json_contract():
     client = TestClient(create_app())
 
