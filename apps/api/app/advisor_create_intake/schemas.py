@@ -67,8 +67,6 @@ class AdvisorCreateIntakeResponse(BaseModel):
                 raise ValueError("candidate_choice responses require at least one candidate")
             if self.prefill is not None:
                 raise ValueError("candidate_choice responses must not include prefill")
-            for index, candidate in enumerate(self.candidates):
-                candidate.candidateRank = "primary" if index == 0 else "alternative"
             return self
 
         if self.mode == "direct_build":

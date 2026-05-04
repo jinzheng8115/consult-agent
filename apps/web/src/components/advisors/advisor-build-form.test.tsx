@@ -315,6 +315,8 @@ describe("AdvisorBuildForm", () => {
           key: "investment-decision",
           name: "投资决策复盘顾问",
           candidateType: "advisor_direction",
+          candidateRank: "primary",
+          generationSource: "llm",
           coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
           whyFit: "更像是在找一种判断框架。",
           limitations: "不提供实时荐股。",
@@ -410,6 +412,7 @@ describe("AdvisorBuildForm", () => {
 
     expect(requestAdvisorCreateIntake).toHaveBeenNthCalledWith(2, {
       query: "李想（长期主义）",
+      creationType: "persona",
       useCase: "帮我判断产品方向",
       notes: undefined,
     });
@@ -433,6 +436,8 @@ describe("AdvisorBuildForm", () => {
             key: "investment-decision",
             name: "投资决策复盘顾问",
             candidateType: "advisor_direction",
+            candidateRank: "primary",
+            generationSource: "llm",
             coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
             whyFit: "更像是在找一种判断框架。",
             limitations: "不提供实时荐股。",
@@ -480,6 +485,7 @@ describe("AdvisorBuildForm", () => {
 
     expect(requestAdvisorCreateIntake).toHaveBeenNthCalledWith(2, {
       query: "投资风险控制顾问",
+      creationType: "persona",
       useCase: undefined,
       notes: undefined,
     });
@@ -503,6 +509,8 @@ describe("AdvisorBuildForm", () => {
             key: "investment-decision",
             name: "投资决策复盘顾问",
             candidateType: "advisor_direction",
+            candidateRank: "primary",
+            generationSource: "llm",
             coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
             whyFit: "更像是在找一种判断框架。",
             limitations: "不提供实时荐股。",

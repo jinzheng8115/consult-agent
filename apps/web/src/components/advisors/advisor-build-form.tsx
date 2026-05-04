@@ -166,6 +166,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
     try {
       const result = await requestAdvisorCreateIntake({
         query: trimmedName,
+        creationType: "persona",
         useCase: useCase.trim() || undefined,
         notes: notes.trim() || undefined,
       });

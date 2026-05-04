@@ -19,6 +19,7 @@ def use_stub_provider(monkeypatch):
 def test_intake_request_trims_optional_fields():
     payload = AdvisorCreateIntakeRequest(
         query="  我想找一个更会做投资判断的人  ",
+        creationType="direction",
         useCase="  帮我复盘投资选择  ",
         notes="  希望更理性  ",
     )
@@ -170,7 +171,7 @@ def test_response_enforces_mode_specific_shape():
 
 
 def test_create_intake_returns_direct_build_for_named_person():
-    result = create_intake({"query": "Jeff Cavaliere（油管健身博主）"})
+    result = create_intake({"query": "Jeff Cavaliere（油管健身博主）", "creationType": "persona"})
 
     assert result.mode == "direct_build"
     assert result.prefill is not None
@@ -178,7 +179,7 @@ def test_create_intake_returns_direct_build_for_named_person():
 
 
 def test_create_intake_treats_ascii_parenthesized_person_as_direct_build():
-    result = create_intake({"query": "Jeff Cavaliere (YouTube trainer)"})
+    result = create_intake({"query": "Jeff Cavaliere (YouTube trainer)", "creationType": "persona"})
 
     assert result.mode == "direct_build"
     assert result.prefill is not None
@@ -186,7 +187,7 @@ def test_create_intake_treats_ascii_parenthesized_person_as_direct_build():
 
 
 def test_create_intake_treats_hyphenated_advisor_direction_as_direct_build():
-    result = create_intake({"query": "AI 增长顾问 - 面向 SaaS 产品"})
+    result = create_intake({"query": "AI 增长顾问 - 面向 SaaS 产品", "creationType": "persona"})
 
     assert result.mode == "direct_build"
     assert result.prefill is not None
@@ -197,7 +198,7 @@ def test_create_intake_treats_hyphenated_advisor_direction_as_direct_build():
 def test_create_intake_truncates_hyphenated_direction_scene_to_prefill_limit():
     long_scene = "增长策略" * 70
 
-    result = create_intake({"query": f"AI 增长顾问 - {long_scene}"})
+    result = create_intake({"query": f"AI 增长顾问 - {long_scene}", "creationType": "persona"})
 
     assert result.mode == "direct_build"
     assert result.prefill is not None
@@ -216,7 +217,7 @@ def test_create_intake_truncates_hyphenated_direction_scene_to_prefill_limit():
 def test_create_intake_treats_chinese_name_with_descriptor_as_direct_build(
     query, expected_name
 ):
-    result = create_intake({"query": query})
+    result = create_intake({"query": query, "creationType": "persona"})
 
     assert result.mode == "direct_build"
     assert result.prefill is not None
@@ -231,7 +232,7 @@ def test_create_intake_treats_chinese_name_with_descriptor_as_direct_build(
     ],
 )
 def test_create_intake_treats_parenthesized_generic_needs_as_candidate_choice(query):
-    result = create_intake({"query": query})
+    result = create_intake({"query": query, "creationType": "direction"})
 
     assert result.mode == "candidate_choice"
     assert result.prefill is None
@@ -239,10 +240,12 @@ def test_create_intake_treats_parenthesized_generic_needs_as_candidate_choice(qu
 
 
 def test_create_intake_returns_candidate_choice_for_vague_need():
-    result = create_intake({"query": "我想找一个更会做投资判断的人"})
+    result = create_intake({"query": "我想找一个更会做投资判断的人", "creationType": "direction"})
 
     assert result.mode == "candidate_choice"
     assert len(result.candidates) >= 2
+    assert result.candidates[0].candidateRank == "primary"
+    assert all(candidate.generationSource == "template_fallback" for candidate in result.candidates)
     assert all(candidate.prefill.name for candidate in result.candidates)
 
 
@@ -256,7 +259,7 @@ def test_create_intake_returns_candidate_choice_for_vague_need():
     ],
 )
 def test_create_intake_routes_vague_or_generic_needs_to_candidate_choice(query):
-    result = create_intake({"query": query})
+    result = create_intake({"query": query, "creationType": "direction"})
 
     assert result.mode == "candidate_choice"
     assert result.prefill is None
@@ -304,6 +307,7 @@ def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
     result = create_intake(
         {
             "query": "我想找一个更会做投资判断的人",
+            "creationType": "direction",
             "useCase": "帮我复盘最近几次投资决策",
             "notes": "希望风格理性直接",
         }
@@ -312,6 +316,7 @@ def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
     assert result.mode == "candidate_choice"
     assert result.normalizedNeed == "用户需要一个偏投资复盘的新顾问方向。"
     assert [candidate.key for candidate in result.candidates] == ["llm-investment-coach"]
+    assert result.candidates[0].candidateRank == "primary"
     assert captured == {
         "query": "我想找一个更会做投资判断的人",
         "use_case": "帮我复盘最近几次投资决策",
@@ -334,6 +339,7 @@ def test_create_intake_falls_back_to_templates_when_llm_returns_none(monkeypatch
     result = create_intake(
         {
             "query": "我想找一个更会做投资判断的人",
+            "creationType": "direction",
             "useCase": "帮我复盘最近几次投资决策",
         }
     )

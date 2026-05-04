@@ -131,11 +131,13 @@ def _build_direct_prefill(
 def _candidate_from_template(
     query: str,
     template: CreateDirectionTemplate,
+    rank: str = "alternative",
 ) -> AdvisorCreateCandidate:
     return AdvisorCreateCandidate(
         key=template.key,
         name=template.name,
         candidateType=template.candidateType,
+        candidateRank=rank,
         coreLens=template.coreLens,
         whyFit=f"你的需求“{query}”与“{template.name}”的处理方式更接近。",
         limitations="这是待创建方向，不等于现成专家本人背书。",
@@ -149,6 +151,13 @@ def _candidate_from_template(
             notes=template.notes,
         ),
     )
+
+
+def _rank_candidates(candidates: list[AdvisorCreateCandidate]) -> list[AdvisorCreateCandidate]:
+    return [
+        candidate.model_copy(update={"candidateRank": "primary" if index == 0 else "alternative"})
+        for index, candidate in enumerate(candidates)
+    ]
 
 
 def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
@@ -170,7 +179,14 @@ def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
             if len(selected) == 3:
                 break
 
-    return [_candidate_from_template(query, template) for template in selected]
+    return [
+        _candidate_from_template(
+            query,
+            template,
+            rank="primary" if index == 0 else "alternative",
+        )
+        for index, template in enumerate(selected)
+    ]
 
 
 def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
@@ -195,7 +211,12 @@ def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
                 {
                     "mode": "candidate_choice",
                     "normalizedNeed": llm_payload["normalizedNeed"],
-                    "candidates": llm_payload["candidates"],
+                    "candidates": _rank_candidates(
+                        [
+                            AdvisorCreateCandidate.model_validate(candidate)
+                            for candidate in llm_payload["candidates"]
+                        ]
+                    ),
                 }
             )
         except Exception:
