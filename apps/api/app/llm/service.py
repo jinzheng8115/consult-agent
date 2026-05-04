@@ -149,15 +149,19 @@ def build_create_intake_messages(
     system_prompt = "\n".join(
         [
             "You generate candidate advisor directions for a Chinese advisor creation intake flow.",
+            "The request has already been confirmed as advisor direction creation, not persona creation.",
             "The user need is vague, so infer the normalized need and propose candidate directions.",
             "Return strict JSON only. Do not add markdown fences or extra commentary.",
             'JSON schema: {"normalizedNeed":"...","candidates":[{"key":"...","name":"...","candidateType":"advisor_direction","coreLens":"...","whyFit":"...","limitations":"...","prefill":{"name":"...","focus":"...","useCase":"...","categories":["..."],"bestFor":["..."],"notBestFor":["..."],"notes":"..."}}]}',
             "All text fields must be in Simplified Chinese except stable keys.",
             "Use the user's use case and notes as real decision context, not decoration.",
+            "Return exactly 3 candidates: 1 primary candidate first, then 2 alternative candidates.",
+            "Rank them by fit in array order so the first item is the strongest match.",
+            "Treat template hints as semantic skeletons, not final display names to repeat blindly.",
+            "Avoid copying fixed template names when a more query-specific Chinese candidate name would fit better.",
             f"User use case: {use_case or '(none)'}",
             f"User notes: {notes or '(none)'}",
             "Prefer adapting the template hints below into sharper candidate directions instead of inventing unrelated directions.",
-            "Keep 1 to 3 candidates only.",
             "Template hints:",
             *(hint_lines or ["[]"]),
         ]

@@ -48,6 +48,10 @@ def test_build_create_intake_messages_include_use_case_and_template_hints():
     assert "帮我复盘最近几次投资决策" in messages[0]["content"]
     assert "投资决策复盘顾问" in messages[0]["content"]
     assert "强调赔率、假设验证和风险暴露。" in messages[0]["content"]
+    assert "Return exactly 3 candidates: 1 primary candidate first, then 2 alternative candidates." in messages[0]["content"]
+    assert "Rank them by fit in array order so the first item is the strongest match." in messages[0]["content"]
+    assert "Treat template hints as semantic skeletons, not final display names to repeat blindly." in messages[0]["content"]
+    assert "Avoid copying fixed template names when a more query-specific Chinese candidate name would fit better." in messages[0]["content"]
     assert messages[-1] == {
         "role": "user",
         "content": "用户原始需求：我想找一个更会做投资判断的人\n补充使用场景：帮我复盘最近几次投资决策\n补充备注：希望风格理性直接",
@@ -145,14 +149,48 @@ def test_generate_create_intake_candidates_uses_model_override(monkeypatch):
                   "normalizedNeed": "用户需要一个投资判断顾问方向。",
                   "candidates": [
                     {
-                      "key": "investment-decision",
-                      "name": "投资决策复盘顾问",
+                      "key": "trading-discipline",
+                      "name": "交易纪律复盘顾问",
                       "candidateType": "advisor_direction",
-                      "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
-                      "whyFit": "用户想要一套更稳的判断框架。",
+                      "coreLens": "把交易问题拆成纪律、仓位和情绪偏差。",
+                      "whyFit": "用户想要一套更稳的交易纠偏框架。",
                       "limitations": "不提供实时荐股。",
                       "prefill": {
-                        "name": "投资决策复盘顾问",
+                        "name": "交易纪律复盘顾问",
+                        "focus": "交易纪律与执行纠偏",
+                        "useCase": "帮助用户复盘交易动作和执行偏差",
+                        "categories": ["投资", "交易"],
+                        "bestFor": ["交易复盘"],
+                        "notBestFor": ["实时荐股"],
+                        "notes": "强调交易纪律。"
+                      }
+                    },
+                    {
+                      "key": "crypto-positioning",
+                      "name": "加密资产仓位判断顾问",
+                      "candidateType": "advisor_direction",
+                      "coreLens": "围绕仓位暴露和节奏控制来判断动作。",
+                      "whyFit": "适合高波动资产的仓位管理。",
+                      "limitations": "不保证收益。",
+                      "prefill": {
+                        "name": "加密资产仓位判断顾问",
+                        "focus": "加密资产仓位与节奏判断",
+                        "useCase": "帮助用户判断加密资产仓位安排和减仓节奏",
+                        "categories": ["投资", "加密资产"],
+                        "bestFor": ["仓位判断"],
+                        "notBestFor": ["实时荐股"],
+                        "notes": "强调仓位暴露。 "
+                      }
+                    },
+                    {
+                      "key": "investment-decision",
+                      "name": "投资判断校准顾问",
+                      "candidateType": "advisor_direction",
+                      "coreLens": "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+                      "whyFit": "适合长期校准投资判断框架。",
+                      "limitations": "不提供实时荐股。",
+                      "prefill": {
+                        "name": "投资判断校准顾问",
                         "focus": "投资判断与风险复盘",
                         "useCase": "帮助用户复盘投资选择、识别假设和风险",
                         "categories": ["投资", "决策"],
@@ -187,7 +225,8 @@ def test_generate_create_intake_candidates_uses_model_override(monkeypatch):
     assert "帮我复盘最近几次投资决策" in captured["messages"][0]["content"]
     assert result is not None
     assert result["normalizedNeed"] == "用户需要一个投资判断顾问方向。"
-    assert result["candidates"][0].key == "investment-decision"
+    assert len(result["candidates"]) == 3
+    assert result["candidates"][0].key == "trading-discipline"
 
 
 def test_generate_create_intake_candidates_returns_none_when_client_generate_raises(

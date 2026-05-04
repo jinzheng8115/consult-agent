@@ -34,12 +34,18 @@ def test_create_direction_templates_cover_investment_need():
 
     assert set(templates_by_key) == {
         "investment-decision",
+        "trading-discipline",
+        "crypto-positioning",
+        "momentum-risk-control",
         "anti-fragile-risk",
         "content-growth-chinese",
     }
     assert templates_by_key["investment-decision"].name == "投资决策复盘顾问"
     assert "投资" in templates_by_key["investment-decision"].categories
     assert "投资复盘" in templates_by_key["investment-decision"].bestFor
+    assert templates_by_key["trading-discipline"].name == "交易纪律复盘顾问"
+    assert templates_by_key["crypto-positioning"].name == "加密资产仓位判断顾问"
+    assert templates_by_key["momentum-risk-control"].name == "趋势交易风控顾问"
     assert templates_by_key["anti-fragile-risk"].name == "反脆弱风险判断顾问"
     assert templates_by_key["content-growth-chinese"].name == "中文内容增长顾问"
 
@@ -384,22 +390,56 @@ def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
             "normalizedNeed": "用户需要一个偏投资复盘的新顾问方向。",
             "candidates": [
                 AdvisorCreateCandidate(
-                    key="llm-investment-coach",
-                    name="投资假设校准顾问",
+                    key="llm-trading-discipline",
+                    name="短线交易纪律复盘顾问",
                     candidateType="advisor_direction",
-                    coreLens="先拆假设，再校准赔率与风险暴露。",
-                    whyFit="更贴近用户想复盘投资判断的需求。",
+                    coreLens="先拆交易触发，再校准仓位、止损和执行纪律。",
+                    whyFit="更贴近用户想复盘交易判断的需求。",
                     limitations="不提供实时荐股。",
                     prefill=AdvisorCreatePrefill(
-                        name="投资假设校准顾问",
-                        focus="投资假设复盘",
+                        name="短线交易纪律复盘顾问",
+                        focus="交易纪律与执行纠偏",
+                        useCase="帮助用户复盘交易动作并校准执行框架",
+                        categories=["投资", "交易"],
+                        bestFor=["交易复盘"],
+                        notBestFor=["实时荐股"],
+                        notes="强调纪律校准。",
+                    ),
+                ),
+                AdvisorCreateCandidate(
+                    key="llm-crypto-positioning",
+                    name="加密资产仓位判断顾问",
+                    candidateType="advisor_direction",
+                    coreLens="围绕仓位暴露和波动承受力来判断动作。",
+                    whyFit="适合作为高波动资产的备选方向。",
+                    limitations="不保证收益。",
+                    prefill=AdvisorCreatePrefill(
+                        name="加密资产仓位判断顾问",
+                        focus="加密资产仓位与节奏判断",
+                        useCase="帮助用户判断加密资产仓位安排和减仓节奏",
+                        categories=["投资", "加密资产"],
+                        bestFor=["仓位判断"],
+                        notBestFor=["实时荐股"],
+                        notes="强调仓位暴露。",
+                    ),
+                ),
+                AdvisorCreateCandidate(
+                    key="llm-investment-review",
+                    name="投资判断校准顾问",
+                    candidateType="advisor_direction",
+                    coreLens="把投资问题拆成假设、赔率和风险暴露。",
+                    whyFit="适合作为更通用的判断框架备选。",
+                    limitations="不提供实时荐股。",
+                    prefill=AdvisorCreatePrefill(
+                        name="投资判断校准顾问",
+                        focus="投资判断与风险复盘",
                         useCase="帮助用户复盘投资决策并校准判断框架",
                         categories=["投资", "决策"],
                         bestFor=["投资复盘"],
                         notBestFor=["实时荐股"],
                         notes="强调假设验证。",
                     ),
-                )
+                ),
             ],
         }
 
@@ -419,9 +459,18 @@ def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
 
     assert result.mode == "candidate_choice"
     assert result.normalizedNeed == "用户需要一个偏投资复盘的新顾问方向。"
-    assert [candidate.key for candidate in result.candidates] == ["llm-investment-coach"]
+    assert [candidate.key for candidate in result.candidates] == [
+        "llm-trading-discipline",
+        "llm-crypto-positioning",
+        "llm-investment-review",
+    ]
     assert result.candidates[0].candidateRank == "primary"
-    assert result.candidates[0].generationSource == "llm"
+    assert [candidate.candidateRank for candidate in result.candidates] == [
+        "primary",
+        "alternative",
+        "alternative",
+    ]
+    assert all(candidate.generationSource == "llm" for candidate in result.candidates)
     assert captured == {
         "query": "我想找一个更会做投资判断的人",
         "use_case": "帮我复盘最近几次投资决策",
@@ -451,5 +500,25 @@ def test_create_intake_falls_back_to_templates_when_llm_returns_none(monkeypatch
 
     assert result.mode == "candidate_choice"
     assert result.prefill is None
-    assert len(result.candidates) >= 2
-    assert result.candidates[0].key != "llm-investment-coach"
+    assert len(result.candidates) == 3
+    assert result.candidates[0].key != "llm-trading-discipline"
+
+
+def test_create_intake_template_fallback_uses_query_aware_candidate_names():
+    result = create_intake(
+        {
+            "query": "我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏",
+            "creationType": "direction",
+        }
+    )
+
+    assert result.mode == "candidate_choice"
+    assert [candidate.candidateRank for candidate in result.candidates] == [
+        "primary",
+        "alternative",
+        "alternative",
+    ]
+    assert all(candidate.generationSource == "template_fallback" for candidate in result.candidates)
+    assert result.candidates[0].name == "追涨杀跌风险控制顾问"
+    assert result.candidates[1].name == "加密资产仓位判断顾问"
+    assert all(candidate.name != CREATE_DIRECTION_TEMPLATES[0].name for candidate in result.candidates[:2])

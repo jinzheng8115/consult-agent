@@ -37,6 +37,10 @@ _INTAKE_INTENT_PREFIXES = (
 _ADVISOR_DIRECTION_SUFFIXES = ("顾问",)
 _DIRECTION_SCENE_SPLIT_RE = re.compile(r"\s*[-—–]+\s*", re.ASCII)
 _PREFILL_TEXT_MAX_LENGTH = 240
+_CRYPTO_TERMS = ("加密", "加密货币", "比特币", "btc", "eth", "以太坊", "币圈", "山寨", "代币")
+_SHORT_TERM_TERMS = ("短线", "波段", "高频", "超短", "追涨", "杀跌", "做t", "做T", "频繁")
+_RISK_CONTROL_TERMS = ("风险", "风控", "止损", "止盈", "回撤", "仓位", "杠杆", "纠偏")
+_REVIEW_TERMS = ("复盘", "判断", "决策", "总结", "校准")
 
 
 def _looks_like_name_fragment(value: str) -> bool:
@@ -131,18 +135,21 @@ def _build_direct_prefill(
 def _candidate_from_template(
     query: str,
     template: CreateDirectionTemplate,
+    display_name: str | None = None,
     rank: str = "alternative",
 ) -> AdvisorCreateCandidate:
+    candidate_name = display_name or template.name
     return AdvisorCreateCandidate(
         key=template.key,
-        name=template.name,
+        name=candidate_name,
         candidateType=template.candidateType,
         candidateRank=rank,
+        generationSource="template_fallback",
         coreLens=template.coreLens,
-        whyFit=f"你的需求“{query}”与“{template.name}”的处理方式更接近。",
+        whyFit=f"你的需求“{query}”更接近“{candidate_name}”这类处理框架。",
         limitations="这是待创建方向，不等于现成专家本人背书。",
         prefill=AdvisorCreatePrefill(
-            name=template.name,
+            name=candidate_name,
             focus=template.focus,
             useCase=template.useCase,
             categories=template.categories,
@@ -167,6 +174,70 @@ def _normalize_llm_candidates(
     ]
 
 
+def _contains_any(text: str, terms: tuple[str, ...]) -> bool:
+    lowered = text.lower()
+    return any(term.lower() in lowered for term in terms)
+
+
+def _query_domain_label(query: str) -> str:
+    if _contains_any(query, _CRYPTO_TERMS):
+        return "加密资产"
+    if _contains_any(query, _SHORT_TERM_TERMS):
+        return "短线交易"
+    return "投资"
+
+
+def _build_fallback_candidate_name(
+    query: str,
+    template: CreateDirectionTemplate,
+    used_names: set[str],
+) -> str:
+    domain_label = _query_domain_label(query)
+    query_has_crypto = _contains_any(query, _CRYPTO_TERMS)
+    query_has_short_term = _contains_any(query, _SHORT_TERM_TERMS)
+    query_has_risk = _contains_any(query, _RISK_CONTROL_TERMS)
+    query_has_review = _contains_any(query, _REVIEW_TERMS)
+
+    candidates_by_template = {
+        "trading-discipline": [
+            "追涨杀跌风险控制顾问" if "追涨" in query or "杀跌" in query else None,
+            "短线交易纪律复盘顾问" if query_has_short_term or query_has_review else None,
+            f"{domain_label}交易纪律顾问",
+        ],
+        "crypto-positioning": [
+            "加密资产仓位判断顾问" if query_has_crypto else None,
+            "加密资产节奏控制顾问" if query_has_crypto and query_has_risk else None,
+            f"{domain_label}仓位判断顾问",
+        ],
+        "momentum-risk-control": [
+            f"{domain_label}风险控制顾问" if query_has_risk else None,
+            "趋势交易风控顾问" if query_has_short_term else None,
+            f"{domain_label}回撤控制顾问",
+        ],
+        "investment-decision": [
+            f"{domain_label}决策复盘顾问" if query_has_review or query_has_short_term else None,
+            f"{domain_label}判断校准顾问",
+            template.name,
+        ],
+        "anti-fragile-risk": [
+            f"{domain_label}风险暴露判断顾问" if query_has_risk or query_has_crypto else None,
+            "反脆弱风险判断顾问",
+        ],
+        "content-growth-chinese": [
+            "中文内容增长顾问",
+        ],
+    }
+
+    for candidate_name in candidates_by_template.get(template.key, []):
+        normalized_name = (candidate_name or "").strip()
+        if normalized_name and normalized_name not in used_names:
+            return normalized_name
+    fallback_name = template.name
+    if fallback_name in used_names:
+        return f"{domain_label}{fallback_name}"
+    return fallback_name
+
+
 def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
     scored: list[tuple[int, CreateDirectionTemplate]] = []
     lowered = query.lower()
@@ -186,14 +257,20 @@ def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
             if len(selected) == 3:
                 break
 
-    return [
-        _candidate_from_template(
-            query,
-            template,
-            rank="primary" if index == 0 else "alternative",
+    used_names: set[str] = set()
+    candidates: list[AdvisorCreateCandidate] = []
+    for index, template in enumerate(selected):
+        display_name = _build_fallback_candidate_name(query, template, used_names)
+        used_names.add(display_name)
+        candidates.append(
+            _candidate_from_template(
+                query,
+                template,
+                display_name=display_name,
+                rank="primary" if index == 0 else "alternative",
+            )
         )
-        for index, template in enumerate(selected)
-    ]
+    return candidates
 
 
 def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
