@@ -239,6 +239,110 @@ def test_create_intake_treats_parenthesized_generic_needs_as_candidate_choice(qu
     assert len(result.candidates) >= 2
 
 
+def test_persona_branch_does_not_call_candidate_generation(monkeypatch):
+    def fail_generate(*args, **kwargs):
+        raise AssertionError("persona intake should not generate candidates")
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service.generate_create_intake_candidates",
+        fail_generate,
+    )
+
+    result = create_intake({"query": "Jeff 投资专家", "creationType": "persona"})
+
+    assert result.mode == "direct_build"
+    assert result.prefill is not None
+    assert result.prefill.name == "Jeff 投资专家"
+
+
+def test_direction_branch_does_not_use_named_target_heuristics(monkeypatch):
+    def fail_named_target(*args, **kwargs):
+        raise AssertionError("direction intake should not use named-target heuristics")
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service._looks_like_named_target",
+        fail_named_target,
+    )
+
+    def fake_generate(query, use_case, notes, template_hints):
+        return {
+            "normalizedNeed": f"用户需要一个围绕“{query}”的新顾问方向。",
+            "candidates": [
+                AdvisorCreateCandidate(
+                    key="jeff-investment-direction",
+                    name="Jeff 风格投资判断顾问",
+                    candidateType="advisor_direction",
+                    coreLens="借助 Jeff 的表达方式组织投资判断框架。",
+                    whyFit="用户更像在描述希望创建的顾问方向。",
+                    limitations="不等于 Jeff 本人背书。",
+                    prefill=AdvisorCreatePrefill(
+                        name="Jeff 风格投资判断顾问",
+                        focus="投资判断",
+                        useCase="帮助用户复盘投资决策",
+                        categories=["投资", "决策"],
+                        bestFor=["投资复盘"],
+                        notBestFor=["实时荐股"],
+                        notes="强调方向而非真人 persona。",
+                    ),
+                )
+            ],
+        }
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service.generate_create_intake_candidates",
+        fake_generate,
+    )
+
+    result = create_intake({"query": "Jeff 投资专家", "creationType": "direction"})
+
+    assert result.mode == "candidate_choice"
+    assert result.prefill is None
+    assert [candidate.key for candidate in result.candidates] == ["jeff-investment-direction"]
+
+
+def test_same_ambiguous_query_splits_between_persona_and_direction(monkeypatch):
+    def fake_generate(query, use_case, notes, template_hints):
+        return {
+            "normalizedNeed": f"用户需要一个围绕“{query}”的新顾问方向。",
+            "candidates": [
+                AdvisorCreateCandidate(
+                    key="jeff-investment-direction",
+                    name="Jeff 风格投资判断顾问",
+                    candidateType="advisor_direction",
+                    coreLens="把投资问题拆成假设、赔率和风险暴露。",
+                    whyFit="这更像方向需求，不是指定真人 persona。",
+                    limitations="不提供实时荐股。",
+                    prefill=AdvisorCreatePrefill(
+                        name="Jeff 风格投资判断顾问",
+                        focus="投资判断与复盘",
+                        useCase="帮助用户复盘投资决策",
+                        categories=["投资", "决策"],
+                        bestFor=["投资复盘"],
+                        notBestFor=["实时荐股"],
+                        notes="强调方向模板。",
+                    ),
+                )
+            ],
+        }
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service.generate_create_intake_candidates",
+        fake_generate,
+    )
+
+    persona_result = create_intake({"query": "Jeff 投资专家", "creationType": "persona"})
+    direction_result = create_intake({"query": "Jeff 投资专家", "creationType": "direction"})
+
+    assert persona_result.mode == "direct_build"
+    assert persona_result.prefill is not None
+    assert persona_result.prefill.name == "Jeff 投资专家"
+    assert direction_result.mode == "candidate_choice"
+    assert direction_result.prefill is None
+    assert [candidate.key for candidate in direction_result.candidates] == [
+        "jeff-investment-direction"
+    ]
+
+
 def test_create_intake_returns_candidate_choice_for_vague_need():
     result = create_intake({"query": "我想找一个更会做投资判断的人", "creationType": "direction"})
 

@@ -199,7 +199,7 @@ def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
 def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
     request = AdvisorCreateIntakeRequest.model_validate(payload)
     query = request.query
-    if _looks_like_named_target(query):
+    if request.creationType == "persona":
         return AdvisorCreateIntakeResponse(
             mode="direct_build",
             normalizedQuery=query,
