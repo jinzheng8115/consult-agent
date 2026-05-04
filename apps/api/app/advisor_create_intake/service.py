@@ -9,6 +9,7 @@ from app.advisor_create_intake.schemas import (
     AdvisorCreatePrefill,
 )
 from app.advisor_create_intake.templates import CREATE_DIRECTION_TEMPLATES, CreateDirectionTemplate
+from app.llm.service import generate_create_intake_candidates
 
 _GENERIC_NEED_TERMS = (
     "投资",
@@ -110,16 +111,7 @@ def _candidate_from_template(
     )
 
 
-def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
-    request = AdvisorCreateIntakeRequest.model_validate(payload)
-    query = request.query
-    if _looks_like_named_target(query):
-        return AdvisorCreateIntakeResponse(
-            mode="direct_build",
-            normalizedQuery=query,
-            prefill=_build_direct_prefill(query, request.useCase, request.notes),
-        )
-
+def _select_template_candidates(query: str) -> list[AdvisorCreateCandidate]:
     scored: list[tuple[int, CreateDirectionTemplate]] = []
     lowered = query.lower()
     for template in CREATE_DIRECTION_TEMPLATES:
@@ -138,8 +130,39 @@ def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
             if len(selected) == 3:
                 break
 
+    return [_candidate_from_template(query, template) for template in selected]
+
+
+def create_intake(payload: dict[str, object]) -> AdvisorCreateIntakeResponse:
+    request = AdvisorCreateIntakeRequest.model_validate(payload)
+    query = request.query
+    if _looks_like_named_target(query):
+        return AdvisorCreateIntakeResponse(
+            mode="direct_build",
+            normalizedQuery=query,
+            prefill=_build_direct_prefill(query, request.useCase, request.notes),
+        )
+
+    llm_payload = generate_create_intake_candidates(
+        query=query,
+        use_case=request.useCase,
+        notes=request.notes,
+        template_hints=CREATE_DIRECTION_TEMPLATES,
+    )
+    if llm_payload is not None:
+        try:
+            return AdvisorCreateIntakeResponse.model_validate(
+                {
+                    "mode": "candidate_choice",
+                    "normalizedNeed": llm_payload["normalizedNeed"],
+                    "candidates": llm_payload["candidates"],
+                }
+            )
+        except Exception:
+            pass
+
     return AdvisorCreateIntakeResponse(
         mode="candidate_choice",
         normalizedNeed=f"用户需要一个更贴近“{query}”的新顾问方向。",
-        candidates=[_candidate_from_template(query, template) for template in selected],
+        candidates=_select_template_candidates(query),
     )

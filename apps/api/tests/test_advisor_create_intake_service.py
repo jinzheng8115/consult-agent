@@ -3,10 +3,17 @@ from pydantic import ValidationError
 
 from app.advisor_create_intake.service import create_intake
 from app.advisor_create_intake.schemas import (
+    AdvisorCreateCandidate,
     AdvisorCreateIntakeRequest,
     AdvisorCreateIntakeResponse,
+    AdvisorCreatePrefill,
 )
 from app.advisor_create_intake.templates import CREATE_DIRECTION_TEMPLATES
+
+
+@pytest.fixture(autouse=True)
+def use_stub_provider(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "stub")
 
 
 def test_intake_request_trims_optional_fields():
@@ -233,3 +240,84 @@ def test_create_intake_routes_vague_or_generic_needs_to_candidate_choice(query):
     assert result.mode == "candidate_choice"
     assert result.prefill is None
     assert len(result.candidates) >= 2
+
+
+def test_create_intake_prefers_llm_candidates_for_vague_need(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+
+    captured: dict[str, object] = {}
+
+    def fake_generate(query, use_case, notes, template_hints):
+        captured["query"] = query
+        captured["use_case"] = use_case
+        captured["notes"] = notes
+        captured["template_count"] = len(template_hints)
+        return {
+            "normalizedNeed": "用户需要一个偏投资复盘的新顾问方向。",
+            "candidates": [
+                AdvisorCreateCandidate(
+                    key="llm-investment-coach",
+                    name="投资假设校准顾问",
+                    candidateType="advisor_direction",
+                    coreLens="先拆假设，再校准赔率与风险暴露。",
+                    whyFit="更贴近用户想复盘投资判断的需求。",
+                    limitations="不提供实时荐股。",
+                    prefill=AdvisorCreatePrefill(
+                        name="投资假设校准顾问",
+                        focus="投资假设复盘",
+                        useCase="帮助用户复盘投资决策并校准判断框架",
+                        categories=["投资", "决策"],
+                        bestFor=["投资复盘"],
+                        notBestFor=["实时荐股"],
+                        notes="强调假设验证。",
+                    ),
+                )
+            ],
+        }
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service.generate_create_intake_candidates",
+        fake_generate,
+    )
+
+    result = create_intake(
+        {
+            "query": "我想找一个更会做投资判断的人",
+            "useCase": "帮我复盘最近几次投资决策",
+            "notes": "希望风格理性直接",
+        }
+    )
+
+    assert result.mode == "candidate_choice"
+    assert result.normalizedNeed == "用户需要一个偏投资复盘的新顾问方向。"
+    assert [candidate.key for candidate in result.candidates] == ["llm-investment-coach"]
+    assert captured == {
+        "query": "我想找一个更会做投资判断的人",
+        "use_case": "帮我复盘最近几次投资决策",
+        "notes": "希望风格理性直接",
+        "template_count": len(CREATE_DIRECTION_TEMPLATES),
+    }
+
+
+def test_create_intake_falls_back_to_templates_when_llm_returns_none(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+
+    def fake_generate(query, use_case, notes, template_hints):
+        return None
+
+    monkeypatch.setattr(
+        "app.advisor_create_intake.service.generate_create_intake_candidates",
+        fake_generate,
+    )
+
+    result = create_intake(
+        {
+            "query": "我想找一个更会做投资判断的人",
+            "useCase": "帮我复盘最近几次投资决策",
+        }
+    )
+
+    assert result.mode == "candidate_choice"
+    assert result.prefill is None
+    assert len(result.candidates) >= 2
+    assert result.candidates[0].key != "llm-investment-coach"

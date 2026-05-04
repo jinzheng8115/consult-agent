@@ -17,8 +17,17 @@ class FollowUpSuggestionPayload(BaseModel):
     suggestions: list[str]
 
 
+class CreateIntakeCandidatesPayload(BaseModel):
+    normalizedNeed: str
+    candidates: list[dict[str, object]]
+
+
 def _clean_suggestion(text: str) -> str:
     return text.strip().strip("-").strip().strip('"').strip("'").strip()
+
+
+def _has_meaningful_text(value: str | None) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _parse_follow_up_suggestions(text: str) -> list[str]:
@@ -102,6 +111,129 @@ def generate_follow_up_suggestions(
         )
     )
     return _parse_follow_up_suggestions(result.answer)
+
+
+def build_create_intake_messages(
+    query: str,
+    use_case: str | None,
+    notes: str | None,
+    template_hints: list[object],
+) -> list[ChatMessage]:
+    hint_lines: list[str] = []
+    for hint in template_hints[:5]:
+        if hasattr(hint, "model_dump"):
+            hint_payload = hint.model_dump()
+        elif isinstance(hint, dict):
+            hint_payload = hint
+        else:
+            continue
+
+        hint_lines.append(
+            json.dumps(
+                {
+                    "key": hint_payload.get("key"),
+                    "name": hint_payload.get("name"),
+                    "candidateType": hint_payload.get("candidateType"),
+                    "coreLens": hint_payload.get("coreLens"),
+                    "focus": hint_payload.get("focus"),
+                    "useCase": hint_payload.get("useCase"),
+                    "categories": hint_payload.get("categories", []),
+                    "bestFor": hint_payload.get("bestFor", []),
+                    "notBestFor": hint_payload.get("notBestFor", []),
+                    "notes": hint_payload.get("notes"),
+                },
+                ensure_ascii=False,
+            )
+        )
+
+    system_prompt = "\n".join(
+        [
+            "You generate candidate advisor directions for a Chinese advisor creation intake flow.",
+            "The user need is vague, so infer the normalized need and propose candidate directions.",
+            "Return strict JSON only. Do not add markdown fences or extra commentary.",
+            'JSON schema: {"normalizedNeed":"...","candidates":[{"key":"...","name":"...","candidateType":"advisor_direction","coreLens":"...","whyFit":"...","limitations":"...","prefill":{"name":"...","focus":"...","useCase":"...","categories":["..."],"bestFor":["..."],"notBestFor":["..."],"notes":"..."}}]}',
+            "All text fields must be in Simplified Chinese except stable keys.",
+            "Use the user's use case and notes as real decision context, not decoration.",
+            f"User use case: {use_case or '(none)'}",
+            f"User notes: {notes or '(none)'}",
+            "Prefer adapting the template hints below into sharper candidate directions instead of inventing unrelated directions.",
+            "Keep 1 to 3 candidates only.",
+            "Template hints:",
+            *(hint_lines or ["[]"]),
+        ]
+    )
+    user_lines = [f"用户原始需求：{query}"]
+    if use_case:
+        user_lines.append(f"补充使用场景：{use_case}")
+    if notes:
+        user_lines.append(f"补充备注：{notes}")
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": "\n".join(user_lines)},
+    ]
+
+
+def parse_create_intake_candidates(
+    text: str,
+) -> dict[str, object] | None:
+    from app.advisor_create_intake.schemas import AdvisorCreateCandidate
+
+    candidate = text.strip()
+    if not candidate:
+        return None
+    try:
+        payload = json.loads(candidate)
+    except json.JSONDecodeError:
+        return None
+    try:
+        parsed = CreateIntakeCandidatesPayload.model_validate(payload)
+    except Exception:
+        return None
+    candidates: list[AdvisorCreateCandidate] = []
+    for item in parsed.candidates:
+        try:
+            candidate_model = AdvisorCreateCandidate.model_validate(item)
+        except Exception:
+            return None
+        if not _has_meaningful_text(candidate_model.key) or not _has_meaningful_text(
+            candidate_model.name
+        ):
+            return None
+        if not _has_meaningful_text(candidate_model.prefill.name):
+            return None
+        candidates.append(candidate_model)
+    if not _has_meaningful_text(parsed.normalizedNeed) or not candidates:
+        return None
+    return {
+        "normalizedNeed": parsed.normalizedNeed,
+        "candidates": candidates,
+    }
+
+
+def generate_create_intake_candidates(
+    query: str,
+    use_case: str | None,
+    notes: str | None,
+    template_hints: list[object],
+) -> dict[str, object] | None:
+    provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
+    if provider == "stub":
+        return None
+
+    try:
+        model_override = get_setting("ADVISOR_CREATE_INTAKE_MODEL")
+        client = create_llm_client(model_override=model_override or None)
+        result = client.generate(
+            build_create_intake_messages(
+                query=query,
+                use_case=use_case,
+                notes=notes,
+                template_hints=template_hints,
+            )
+        )
+    except Exception:
+        return None
+    return parse_create_intake_candidates(result.answer)
 
 
 def build_chat_messages(
