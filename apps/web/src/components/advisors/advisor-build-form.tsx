@@ -22,6 +22,15 @@ function parseList(value: string) {
     .filter(Boolean);
 }
 
+function mergePrefillText(currentValue: string, nextValue?: string) {
+  const normalized = nextValue?.trim();
+  return normalized ? normalized : currentValue;
+}
+
+function mergePrefillList(currentValue: string, nextValue?: string[]) {
+  return nextValue && nextValue.length > 0 ? nextValue.join("，") : currentValue;
+}
+
 export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [view, setView] = useState<BuildFormView>("idle");
   const [name, setName] = useState("");
@@ -37,22 +46,38 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [prefill, setPrefill] = useState<AdvisorCreatePrefill | null>(null);
   const [candidates, setCandidates] = useState<AdvisorCreateCandidate[]>([]);
+  const isAnalyzing = view === "analyzing";
+
+  function invalidateDraft() {
+    setCandidates([]);
+    setPrefill(null);
+    setView("idle");
+    setMessage("");
+  }
+
+  function updateName(nextValue: string) {
+    setName(nextValue);
+    if (view === "draft_confirm" || view === "candidate_choice") {
+      invalidateDraft();
+    }
+  }
+
+  function updateUseCase(nextValue: string) {
+    setUseCase(nextValue);
+    if (view === "draft_confirm" || view === "candidate_choice") {
+      invalidateDraft();
+    }
+  }
 
   function applyPrefill(nextPrefill: AdvisorCreatePrefill) {
     setPrefill(nextPrefill);
-    setName(nextPrefill.name);
-    setFocus(nextPrefill.focus ?? focus);
-    setUseCase(nextPrefill.useCase ?? useCase);
-    setCategories(
-      nextPrefill.categories !== undefined ? nextPrefill.categories.join("，") : categories,
-    );
-    setBestFor(nextPrefill.bestFor !== undefined ? nextPrefill.bestFor.join("，") : bestFor);
-    setNotBestFor(
-      nextPrefill.notBestFor !== undefined
-        ? nextPrefill.notBestFor.join("，")
-        : notBestFor,
-    );
-    setNotes(nextPrefill.notes ?? notes);
+    setName((currentValue) => mergePrefillText(currentValue, nextPrefill.name));
+    setFocus((currentValue) => mergePrefillText(currentValue, nextPrefill.focus));
+    setUseCase((currentValue) => mergePrefillText(currentValue, nextPrefill.useCase));
+    setCategories((currentValue) => mergePrefillList(currentValue, nextPrefill.categories));
+    setBestFor((currentValue) => mergePrefillList(currentValue, nextPrefill.bestFor));
+    setNotBestFor((currentValue) => mergePrefillList(currentValue, nextPrefill.notBestFor));
+    setNotes((currentValue) => mergePrefillText(currentValue, nextPrefill.notes));
     setView("draft_confirm");
   }
 
@@ -100,10 +125,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   }
 
   function resetToIdle() {
-    setCandidates([]);
-    setPrefill(null);
-    setView("idle");
-    setMessage("");
+    invalidateDraft();
   }
 
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
@@ -172,8 +194,9 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
         <div className="advisor-build-field">
           <label htmlFor="advisor-build-name">想创建谁？</label>
           <input
+            disabled={isAnalyzing}
             id="advisor-build-name"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => updateName(event.target.value)}
             placeholder="例如：李想、Jeff Cavaliere（油管健身博主）、小红书增长顾问"
             type="text"
             value={name}
@@ -183,8 +206,9 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
         <div className="advisor-build-field">
           <label htmlFor="advisor-build-use-case">希望 TA 主要帮你做什么？</label>
           <textarea
+            disabled={isAnalyzing}
             id="advisor-build-use-case"
-            onChange={(event) => setUseCase(event.target.value)}
+            onChange={(event) => updateUseCase(event.target.value)}
             placeholder="可选。例如：帮我判断产品方向、拆解训练计划、优化内容增长。"
             rows={3}
             value={useCase}
@@ -214,6 +238,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-focus">聚焦方向</label>
               <input
+                disabled={isAnalyzing}
                 id="advisor-build-focus"
                 onChange={(event) => setFocus(event.target.value)}
                 placeholder="例如：产品战略、职业选择、内容增长"
@@ -225,6 +250,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-reference-urls">参考链接</label>
               <textarea
+                disabled={isAnalyzing}
                 id="advisor-build-reference-urls"
                 onChange={(event) => setReferenceUrls(event.target.value)}
                 placeholder="每行一个链接，最多 5 个。参考链接能提高准确度，但不是必须。"
@@ -238,6 +264,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
               <div className="advisor-build-field">
                 <label htmlFor="advisor-build-best-for">适合咨询的问题</label>
                 <textarea
+                  disabled={isAnalyzing}
                   id="advisor-build-best-for"
                   onChange={(event) => setBestFor(event.target.value)}
                   placeholder="例如：产品取舍、增长策略、关键决策复盘"
@@ -248,6 +275,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
               <div className="advisor-build-field">
                 <label htmlFor="advisor-build-not-best-for">不适合处理的问题</label>
                 <textarea
+                  disabled={isAnalyzing}
                   id="advisor-build-not-best-for"
                   onChange={(event) => setNotBestFor(event.target.value)}
                   placeholder="例如：医疗诊断、法律结论、实时投资建议"
@@ -260,6 +288,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-categories">分类或标签</label>
               <input
+                disabled={isAnalyzing}
                 id="advisor-build-categories"
                 onChange={(event) => setCategories(event.target.value)}
                 placeholder="例如：产品、创业、增长"
@@ -272,6 +301,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-notes">补充说明</label>
               <textarea
+                disabled={isAnalyzing}
                 id="advisor-build-notes"
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="可以写这位顾问的语气、禁区、你希望他重点帮助用户处理的问题。"

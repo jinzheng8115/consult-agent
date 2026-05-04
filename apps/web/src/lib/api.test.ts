@@ -262,8 +262,24 @@ describe("buildChatPayload", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      requestAdvisorCreateIntake({ query: "我想找一个更会做投资判断的人" }),
+      requestAdvisorCreateIntake({
+        query: "我想找一个更会做投资判断的人",
+        useCase: "帮我复盘投资决策",
+        notes: "强调赔率和风险暴露",
+      }),
     ).resolves.toMatchObject({ mode: "candidate_choice" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${getApiBaseUrl()}/api/advisor-create/intake`,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "我想找一个更会做投资判断的人",
+          useCase: "帮我复盘投资决策",
+          notes: "强调赔率和风险暴露",
+        }),
+      }),
+    );
   });
 
   it("parses research preview fields on advisor build status", async () => {

@@ -13,7 +13,7 @@ vi.mock("../../lib/api", () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("AdvisorBuildForm", () => {
@@ -152,6 +152,72 @@ describe("AdvisorBuildForm", () => {
     });
   });
 
+  it("preserves advanced draft fields when direct-build prefill returns empty arrays", async () => {
+    vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
+      mode: "direct_build",
+      normalizedQuery: "AI 产品增长顾问",
+      prefill: {
+        name: "AI 产品增长顾问",
+        focus: "AI 产品增长和留存优化",
+        categories: [],
+        bestFor: [],
+        notBestFor: [],
+        notes: "",
+      },
+    });
+    vi.mocked(createAdvisorBuild).mockResolvedValue({
+      id: "ab_preserved",
+      status: "queued",
+      slug: "ai-growth-advisor",
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "AI 产品增长顾问" },
+    });
+    fireEvent.change(screen.getByLabelText("适合咨询的问题"), {
+      target: { value: "产品增长、留存优化" },
+    });
+    fireEvent.change(screen.getByLabelText("不适合处理的问题"), {
+      target: { value: "医疗诊断" },
+    });
+    fireEvent.change(screen.getByLabelText("分类或标签"), {
+      target: { value: "产品，增长" },
+    });
+    fireEvent.change(screen.getByLabelText("补充说明"), {
+      target: { value: "回答要具体，避免泛泛而谈。" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+
+    expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty(
+      "value",
+      "产品增长、留存优化",
+    );
+    expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("value", "医疗诊断");
+    expect(screen.getByLabelText("分类或标签")).toHaveProperty("value", "产品，增长");
+    expect(screen.getByLabelText("补充说明")).toHaveProperty(
+      "value",
+      "回答要具体，避免泛泛而谈。",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "开始生成顾问" }));
+
+    await waitFor(() => {
+      expect(createAdvisorBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          best_for: ["产品增长", "留存优化"],
+          not_best_for: ["医疗诊断"],
+          categories: ["产品", "增长"],
+          notes: "回答要具体，避免泛泛而谈。",
+        }),
+      );
+    });
+  });
+
   it("asks for an advisor idea before submitting", () => {
     render(<AdvisorBuildForm onCreated={vi.fn()} />);
 
@@ -161,6 +227,75 @@ describe("AdvisorBuildForm", () => {
       "先输入你想创建的人物、主题或顾问能力。",
     );
     expect(createAdvisorBuild).not.toHaveBeenCalled();
+  });
+
+  it("disables all editable inputs while intake is analyzing", async () => {
+    let resolveIntake: ((value: Awaited<ReturnType<typeof requestAdvisorCreateIntake>>) => void) |
+      undefined;
+    vi.mocked(requestAdvisorCreateIntake).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveIntake = resolve;
+        }),
+    );
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "李想" },
+    });
+    fireEvent.change(screen.getByLabelText("希望 TA 主要帮你做什么？"), {
+      target: { value: "帮我判断产品方向" },
+    });
+    fireEvent.change(screen.getByLabelText("聚焦方向"), {
+      target: { value: "长期主义" },
+    });
+    fireEvent.change(screen.getByLabelText("适合咨询的问题"), {
+      target: { value: "产品方向" },
+    });
+    fireEvent.change(screen.getByLabelText("不适合处理的问题"), {
+      target: { value: "医疗诊断" },
+    });
+    fireEvent.change(screen.getByLabelText("分类或标签"), {
+      target: { value: "产品，创业" },
+    });
+    fireEvent.change(screen.getByLabelText("补充说明"), {
+      target: { value: "强调长期价值。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+
+    expect(screen.getByLabelText("想创建谁？")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("希望 TA 主要帮你做什么？")).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByLabelText("聚焦方向")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("分类或标签")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("补充说明")).toHaveProperty("disabled", true);
+
+    resolveIntake?.({
+      mode: "direct_build",
+      normalizedQuery: "李想",
+      prefill: {
+        name: "李想",
+        useCase: "帮我判断产品方向",
+      },
+    });
+
+    await screen.findByRole("button", { name: "开始生成顾问" });
+    expect(screen.getByLabelText("想创建谁？")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("希望 TA 主要帮你做什么？")).toHaveProperty(
+      "disabled",
+      false,
+    );
+    expect(screen.getByLabelText("聚焦方向")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("分类或标签")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("补充说明")).toHaveProperty("disabled", false);
   });
 
   it("shows candidate cards and creates from the selected direction", async () => {
@@ -208,6 +343,137 @@ describe("AdvisorBuildForm", () => {
         expect.objectContaining({
           name: "投资决策复盘顾问",
           focus: "投资判断与风险复盘",
+        }),
+      );
+    });
+  });
+
+  it("requires intake again after editing the draft-confirm inputs", async () => {
+    vi.mocked(requestAdvisorCreateIntake)
+      .mockResolvedValueOnce({
+        mode: "direct_build",
+        normalizedQuery: "李想",
+        prefill: {
+          name: "李想",
+          useCase: "帮我判断产品方向",
+        },
+      })
+      .mockResolvedValueOnce({
+        mode: "direct_build",
+        normalizedQuery: "李想（长期主义）",
+        prefill: {
+          name: "李想（长期主义）",
+          useCase: "帮我判断长期产品方向",
+        },
+      });
+    vi.mocked(createAdvisorBuild).mockResolvedValue({
+      id: "ab_reintake",
+      status: "queued",
+      slug: "li-xiang-long-term",
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "李想" },
+    });
+    fireEvent.change(screen.getByLabelText("希望 TA 主要帮你做什么？"), {
+      target: { value: "帮我判断产品方向" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "李想（长期主义）" },
+    });
+
+    await screen.findByRole("button", { name: "开始判断并生成" });
+    expect(createAdvisorBuild).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+    fireEvent.click(screen.getByRole("button", { name: "开始生成顾问" }));
+
+    expect(requestAdvisorCreateIntake).toHaveBeenNthCalledWith(2, {
+      query: "李想（长期主义）",
+      useCase: "帮我判断产品方向",
+      notes: undefined,
+    });
+    await waitFor(() => {
+      expect(createAdvisorBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "李想（长期主义）",
+          use_case: "帮我判断长期产品方向",
+        }),
+      );
+    });
+  });
+
+  it("requires intake again after editing inputs after candidate selection", async () => {
+    vi.mocked(requestAdvisorCreateIntake)
+      .mockResolvedValueOnce({
+        mode: "candidate_choice",
+        normalizedNeed: "用户需要投资判断顾问方向。",
+        candidates: [
+          {
+            key: "investment-decision",
+            name: "投资决策复盘顾问",
+            candidateType: "advisor_direction",
+            coreLens: "把投资问题拆成假设、赔率、风险暴露和认知偏差。",
+            whyFit: "更像是在找一种判断框架。",
+            limitations: "不提供实时荐股。",
+            prefill: {
+              name: "投资决策复盘顾问",
+              focus: "投资判断与风险复盘",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        mode: "direct_build",
+        normalizedQuery: "投资风险控制顾问",
+        prefill: {
+          name: "投资风险控制顾问",
+          focus: "投资判断与风险控制",
+        },
+      });
+    vi.mocked(createAdvisorBuild).mockResolvedValue({
+      id: "ab_candidate_reintake",
+      status: "queued",
+      slug: "investment-risk-control",
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "我想找一个更会做投资判断的人" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "按这个方向创建" });
+    fireEvent.click(screen.getByRole("button", { name: "按这个方向创建" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+
+    fireEvent.change(screen.getByLabelText("想创建谁？"), {
+      target: { value: "投资风险控制顾问" },
+    });
+
+    await screen.findByRole("button", { name: "开始判断并生成" });
+    expect(createAdvisorBuild).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+    fireEvent.click(screen.getByRole("button", { name: "开始生成顾问" }));
+
+    expect(requestAdvisorCreateIntake).toHaveBeenNthCalledWith(2, {
+      query: "投资风险控制顾问",
+      useCase: undefined,
+      notes: undefined,
+    });
+    await waitFor(() => {
+      expect(createAdvisorBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "投资风险控制顾问",
+          focus: "投资判断与风险控制",
         }),
       );
     });
