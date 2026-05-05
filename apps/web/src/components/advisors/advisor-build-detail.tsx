@@ -7,6 +7,7 @@ import {
   publishAdvisorBuild,
   type AdvisorBuildStatus,
   type AdvisorBuildDarwinDimension,
+  type AdvisorBuildSlotSummaryItem,
   type EnhancedAdvisorProfile,
 } from "../../lib/api";
 
@@ -52,7 +53,29 @@ const RESEARCH_SLOT_LABELS: Record<string, string> = {
   tone: "表达风格 · tone",
   methods: "方法论 · methods",
   use_cases: "适用场景 · use_cases",
+  writings: "公开表达 · writings",
+  decisions: "关键判断 · decisions",
+  external_views: "外部视角 · external_views",
+  expression_dna: "表达基因 · expression_dna",
+  conversations: "对话片段 · conversations",
 };
+
+const SLOT_STATUS_LABELS: Record<string, string> = {
+  completed: "已完成",
+  ok: "已完成",
+  degraded: "降级",
+  missing: "缺失",
+};
+
+const DISTILLATION_LABELS: Array<{
+  key: "coreMentalModels" | "decisionHeuristics" | "voiceProfile" | "boundaryNotes";
+  label: string;
+}> = [
+  { key: "coreMentalModels", label: "核心心智模型" },
+  { key: "decisionHeuristics", label: "决策启发式" },
+  { key: "voiceProfile", label: "表达风格" },
+  { key: "boundaryNotes", label: "适用边界" },
+];
 
 function getStepLabel(step: string) {
   return STEP_LABELS[step] ?? step;
@@ -80,6 +103,14 @@ function getResearchModeLabel(mode?: string | null) {
 
 function getResearchSlotLabel(slot: string) {
   return RESEARCH_SLOT_LABELS[slot] ?? slot;
+}
+
+function getSlotStatusLabel(status?: string) {
+  if (!status) {
+    return "已记录";
+  }
+
+  return SLOT_STATUS_LABELS[status] ?? status;
 }
 
 function getEffectiveResearchTier(build: AdvisorBuildStatus) {
@@ -167,6 +198,37 @@ function profileList(
 
 function uniqueList(values: string[]) {
   return Array.from(new Set(values.map((item) => item.trim()).filter(Boolean)));
+}
+
+function buildSlotItems(build: AdvisorBuildStatus): AdvisorBuildSlotSummaryItem[] {
+  const slotSummary = build.slot_summary;
+  if (!slotSummary) {
+    return [];
+  }
+
+  if (slotSummary.items?.length) {
+    return slotSummary.items.map((item) => ({
+      ...item,
+      key: item.key?.trim() || undefined,
+      status: item.status?.trim() || undefined,
+      highlights: uniqueList((item.highlights ?? []).map((value) => String(value))),
+    }));
+  }
+
+  const completedItems = (slotSummary.completedSlots ?? []).map((slot) => ({
+    key: slot,
+    status: "completed",
+    highlights: [],
+  }));
+  const degradedItems = (slotSummary.degradedSlots ?? [])
+    .filter((slot) => !(slotSummary.completedSlots ?? []).includes(slot))
+    .map((slot) => ({
+      key: slot,
+      status: "degraded",
+      highlights: [],
+    }));
+
+  return [...completedItems, ...degradedItems];
 }
 
 function hasFallbackDraft(build: AdvisorBuildStatus) {
@@ -340,6 +402,16 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
   const researchPlan = researchPreview?.plan ?? null;
   const researchScore = researchPreview?.score ?? null;
   const researchWarnings = uniqueList(researchScore?.warnings ?? []);
+  const slotSummary = build.slot_summary ?? null;
+  const slotItems = buildSlotItems(build);
+  const completedSlotCount = slotSummary?.completedSlots?.length ?? 0;
+  const degradedSlotCount = slotSummary?.degradedSlots?.length ?? 0;
+  const distillationSummary = build.distillation_summary ?? null;
+  const distillationSections = DISTILLATION_LABELS.map(({ key, label }) => ({
+    key,
+    label,
+    values: uniqueList((distillationSummary?.[key] ?? []).map((item) => String(item))),
+  })).filter((section) => section.values.length > 0);
   const darwinPreview = build.darwin_preview ?? null;
   const darwinBefore = darwinPreview?.before ?? null;
   const darwinAfter = darwinPreview?.after ?? null;
@@ -354,6 +426,8 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
   const darwinOutcomeDescription = getDarwinOutcomeDescription(build);
   const showResearchSummary = Boolean(researchPreview);
   const showResearchDetails = Boolean(researchPlan || researchScore);
+  const showSlotSummary = Boolean(slotSummary && slotItems.length);
+  const showDistillationSummary = Boolean(distillationSections.length);
   const showDarwinSummary = Boolean(darwinPreview?.enabled);
   const showDraftState = hasGeneratedDraft(build);
   const showProfileDetails =
@@ -558,6 +632,45 @@ export function AdvisorBuildDetail({ buildId }: { buildId: string }) {
           ) : null}
           <p>{publishHelp}</p>
         </article>
+
+        {showSlotSummary ? (
+          <article className="advisor-build-panel">
+            <h3>调研摘要</h3>
+            <p>
+              已完成 {completedSlotCount} 个维度
+              {degradedSlotCount ? `，另有 ${degradedSlotCount} 个维度降级或缺失。` : "，当前没有缺失维度。"}
+            </p>
+            <ul className="advisor-build-question-list">
+              {slotItems.map((item) => (
+                <li key={`${item.key}-${item.status}`}>
+                  <strong>{getResearchSlotLabel(String(item.key ?? "未命名槽位"))}</strong>
+                  <span>{getSlotStatusLabel(item.status)}</span>
+                  {typeof item.sourceCount === "number" ? <p>{item.sourceCount} 个来源</p> : null}
+                  {item.highlights?.length ? <p>{item.highlights.join("；")}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </article>
+        ) : null}
+
+        {showDistillationSummary ? (
+          <article className="advisor-build-panel">
+            <h3>提炼摘要</h3>
+            <p>这是系统从各个研究维度里抽出来的稳定信号，方便你快速判断这版顾问像不像。</p>
+            <div className="advisor-build-inline-disclosure-body">
+              {distillationSections.map((section) => (
+                <React.Fragment key={section.key}>
+                  <h4>{section.label}</h4>
+                  <div className="advisor-build-chip-row">
+                    {section.values.map((item) => (
+                      <span key={`${section.key}-${item}`}>{item}</span>
+                    ))}
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+          </article>
+        ) : null}
 
         {showDarwinSummary ? (
           <article className="advisor-build-panel">

@@ -147,18 +147,6 @@ ADVISOR_ROUTER_COMPARE_THRESHOLD=0.55
 ADVISOR_ROUTER_MAX_AUTO_SWITCHES=1
 ADVISOR_ROUTER_LLM_MODEL=
 FOLLOW_UP_SUGGESTIONS_MODEL=
-
-ADVISOR_CREATION_ENABLED=false
-ADVISOR_CREATION_MODEL=
-ADVISOR_DARWIN_LITE_ENABLED=true
-ADVISOR_DARWIN_LITE_MIN_SCORE=78
-ADVISOR_DARWIN_LITE_MODEL=
-TAVILY_API_KEY=
-# Same host deployment example: http://127.0.0.1:8888
-# Same Docker network example: http://searxng:8080
-SEARXNG_BASE_URL=http://45.152.66.126:8888
-RESEARCH_HTTP_TIMEOUT_SECONDS=10
-
 CORS_ALLOW_ORIGINS=
 CORS_ALLOW_ORIGIN_REGEX=
 ```
@@ -171,14 +159,6 @@ CORS_ALLOW_ORIGIN_REGEX=
 - `ADVISOR_ROUTER_MAX_AUTO_SWITCHES`：一次会话中最多自动切换顾问的次数
 - `ADVISOR_ROUTER_LLM_MODEL`：只覆盖路由 rerank 使用的模型；留空时沿用当前 LLM provider 的默认模型
 - `FOLLOW_UP_SUGGESTIONS_MODEL`：只覆盖聊天页推荐追问生成使用的模型；留空时沿用当前 LLM provider 的默认模型
-- `ADVISOR_CREATION_ENABLED`：是否启用 H5 创建顾问功能；本地要体验创建流程时设为 `true`
-- `ADVISOR_CREATION_MODEL`：只覆盖创建顾问工作流使用的模型；留空时沿用当前 LLM provider 的默认模型
-- `ADVISOR_DARWIN_LITE_ENABLED`：是否启用顾问 Skill 的 Darwin Lite 自动增强；默认 `true`
-- `ADVISOR_DARWIN_LITE_MIN_SCORE`：Darwin Lite 静态评分阈值；低于该值时会触发一次定向优化，默认 `78`
-- `ADVISOR_DARWIN_LITE_MODEL`：只覆盖 Darwin Lite 优化使用的模型；留空时优先沿用 `ADVISOR_CREATION_MODEL`，再回退到当前 LLM provider 默认模型
-- `TAVILY_API_KEY`：可选。配置后，顾问创建阶段的公网 research 会优先使用 Tavily Search；调用失败或无有效结果时自动降级为 DuckDuckGo
-- `SEARXNG_BASE_URL`：可选。配置后，会把你自建的 SearXNG 结果也纳入公网 research 聚合，适合希望增加免费/开源搜索来源的场景。支持填写 `http://host:port` 或 `http://host:port/search`；当前测试环境可用地址是 `http://45.152.66.126:8888`。如果未来后端也部署在同一台服务器上，并且后端进程直接跑在宿主机，可直接填 `http://127.0.0.1:8888`；如果后端也放进 Docker 容器，则通常应改用同一网络内的服务名，例如 `http://searxng:8080`
-- `RESEARCH_HTTP_TIMEOUT_SECONDS`：研究阶段外部 HTTP 请求超时，默认 `10`
 - `CORS_ALLOW_ORIGINS`：后端允许的前端 Origin 精确列表，多个值用英文逗号分隔；留空时使用本地开发默认值
 - `CORS_ALLOW_ORIGIN_REGEX`：后端允许的前端 Origin 正则；留空时默认允许 `localhost`、`127.0.0.1`、`0.0.0.0` 和常见局域网 IP 的 `3000` 端口
 
@@ -202,10 +182,53 @@ OPENAI_API_FORMAT=chat_completions
 
 创建顾问功能把原项目的 Skill 生成思路改造成 H5 可用的 Agent Runtime 工作流：创建任务、读取参考链接、执行 research planner / executor / synthesizer、生成 `profile.json` 和 `SKILL.md`、校验、预览、发布。
 
+### 创建顾问环境变量
+
+推荐默认配置：
+
+```bash
+ADVISOR_CREATION_ENABLED=false
+ADVISOR_CREATE_INTAKE_MODEL=
+ADVISOR_CREATION_MODEL=
+ADVISOR_DARWIN_LITE_ENABLED=true
+ADVISOR_DARWIN_LITE_MIN_SCORE=78
+ADVISOR_DARWIN_LITE_MODEL=
+TAVILY_API_KEY=
+# Same host deployment example: http://127.0.0.1:8888
+# Same Docker network example: http://searxng:8080
+SEARXNG_BASE_URL=http://45.152.66.126:8888
+RESEARCH_HTTP_TIMEOUT_SECONDS=10
+```
+
+字段说明：
+
+- `ADVISOR_CREATION_ENABLED`：是否启用 H5 创建顾问功能；本地要体验创建流程时设为 `true`
+- `ADVISOR_CREATE_INTAKE_MODEL`：只覆盖 `/api/advisor-create/intake` 候选方向生成使用的模型；留空时沿用当前 LLM provider 的默认模型
+- `ADVISOR_CREATION_MODEL`：只覆盖创建顾问工作流使用的模型；留空时沿用当前 LLM provider 的默认模型
+- `ADVISOR_DARWIN_LITE_ENABLED`：是否启用顾问 Skill 的 Darwin Lite 自动增强；默认 `true`
+- `ADVISOR_DARWIN_LITE_MIN_SCORE`：Darwin Lite 静态评分阈值；低于该值时会触发一次定向优化，默认 `78`
+- `ADVISOR_DARWIN_LITE_MODEL`：只覆盖 Darwin Lite 优化使用的模型；留空时优先沿用 `ADVISOR_CREATION_MODEL`，再回退到当前 LLM provider 默认模型
+- `TAVILY_API_KEY`：可选。配置后，顾问创建阶段的公网 research 会优先使用 Tavily Search；调用失败或无有效结果时自动降级为 DuckDuckGo
+- `SEARXNG_BASE_URL`：可选。配置后，会把你自建的 SearXNG 结果也纳入公网 research 聚合，适合希望增加免费/开源搜索来源的场景。支持填写 `http://host:port` 或 `http://host:port/search`；当前测试环境可用地址是 `http://45.152.66.126:8888`。如果未来后端也部署在同一台服务器上，并且后端进程直接跑在宿主机，可直接填 `http://127.0.0.1:8888`；如果后端也放进 Docker 容器，则通常应改用同一网络内的服务名，例如 `http://searxng:8080`
+- `RESEARCH_HTTP_TIMEOUT_SECONDS`：研究阶段外部 HTTP 请求超时，默认 `10`
+
+## 创建顾问入口判断
+
+- 页面入口：`/advisors/new`
+- 新增接口：`POST /api/advisor-create/intake`
+- 创建页先显式选择 `人物顾问` 或 `方向顾问`，不再依赖前端启发式猜测
+- `人物顾问`：直接进入创建草稿确认
+- `方向顾问`：优先返回 `1 个主推荐 + 2 个备选` 的新建方向候选，用户选择后再进入创建草稿确认
+- 创建链路不会推荐现有顾问聊天，也不会改动 `/api/router`、`/chat`、`/compare` 的主咨询逻辑
+- intake 在 `LLM_PROVIDER=stub`、模型调用异常、或模型返回非法 JSON 时，会自动回退到本地方向模板候选，不会阻断创建流程
+- 创建页的候选方向卡片只展示方向说明和创建动作，不展示 Tavily、DuckDuckGo、SearXNG 等搜索引擎品牌
+- 方向候选优先使用 LLM 生成更贴近 query 的中文方向名；fallback 时也会做 query-aware 命名，而不是直接复用固定模板名
+
 启用方式：
 
 ```bash
 ADVISOR_CREATION_ENABLED=true
+ADVISOR_CREATE_INTAKE_MODEL=
 ADVISOR_CREATION_MODEL=
 ADVISOR_DARWIN_LITE_ENABLED=true
 ADVISOR_DARWIN_LITE_MIN_SCORE=78
@@ -215,17 +238,27 @@ ADVISOR_DARWIN_LITE_MODEL=
 本地流程：
 
 1. 打开 `http://localhost:3000/advisors/new`，或从首页点击 `创建自己的顾问`
-2. 在 `想创建谁？` 中输入人物、主题或顾问能力，例如 `李想` 或 `小红书增长顾问`
-3. 可选填写 `希望 TA 主要帮你做什么？`
-4. 如需提高质量，展开 `补充资料和高级设置`，补充参考链接、聚焦方向、适合/不适合问题和分类
-5. 提交后进入 `/advisor-builds/<job_id>` 查看进度
-6. 校验通过后点击发布
-7. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
+2. 先选择 `创建人物顾问` 或 `创建方向顾问`
+3. 人物顾问：
+   在 `想创建哪位人物顾问？` 中输入人物名或 `人物名（身份说明）`
+4. 方向顾问：
+   在 `你想创建什么方向顾问？` 中直接描述问题、场景和目标，例如 `我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏`
+5. 可选填写第二个场景输入框，并按需展开 `补充资料和高级设置`
+   - 可以继续补 `参考链接`
+   - 可以把手工整理的一手摘要粘进 `补充资料文本`
+   - 也可以直接上传 `txt / md / pdf / doc / docx` 资料文件
+6. 点击 `开始判断并生成`
+7. 如果是人物顾问，页面会直接进入 `初稿确认`；如果是方向顾问，页面会先展示 `1 个主推荐 + 2 个备选方向`
+8. 选择方向后进入 `初稿确认`，继续补充字段，然后点击 `开始生成顾问`
+9. 跳转 `/advisor-builds/<job_id>` 查看进度
+10. 校验通过后点击发布
+11. 发布后顾问写入 `examples/custom/<slug>-perspective/`，并自动刷新顾问缓存
 
 后端接口：
 
 ```bash
 POST /api/advisor-builds
+POST /api/advisor-sources/upload
 GET /api/advisor-builds/{job_id}
 GET /api/advisor-builds/{job_id}/events
 POST /api/advisor-builds/{job_id}/publish
@@ -241,12 +274,19 @@ POST /api/advisor-builds/{job_id}/publish
 
 ### 自动增强与研究产物
 
-- 创建任务当前按这条主链路执行：`advisor_classify -> research_plan -> research_extract -> research_synthesize -> profile_generate -> synthesize_skill -> validate`
+- 创建任务当前按这条 V2 主链路执行：
+  - `source_ingest -> advisor_classify -> research_plan -> parallel_research -> research_summarize -> distill -> profile_generate -> synthesize_skill -> validate`
 - `synthesize_skill` 之后会附加一层 Darwin Lite 静态评分与可选优化：
   - 按 `Frontmatter / 工作流 / 边界 / 检查点 / 具体性 / 资源 / 架构 / 人物还原` 八个维度打静态分
   - 分数低于 `ADVISOR_DARWIN_LITE_MIN_SCORE`，且当前不是 `stub` provider 时，会触发一次定向改写
   - 只有当优化后结构仍合法，且静态评分高于原稿，才会保留优化结果
   - 相关结果会落盘到 `darwin-lite.json`
+- source ingest / slot plan / distill 阶段会额外写入这些工件：
+  - `source-manifest.json`
+  - `slot-plan.json`
+  - `slot-results/*.json`
+  - `slot-summary.json`
+  - `distillation-summary.json`
 - research 阶段会写入这些主工件：
   - `research-plan.json`
   - `research-sources.json`
@@ -267,10 +307,28 @@ POST /api/advisor-builds/{job_id}/publish
 - 结果会去重合并；Tavily 返回的摘要/正文会优先复用，减少二次抓页
 - `/advisor-builds/<job_id>` 的 build detail 现在会展示：
   - 研究模式、研究质量、来源数量、草稿状态
+  - `调研摘要`：已完成/降级的 slot，以及每个 slot 的 highlights
+  - `提炼摘要`：`coreMentalModels`、`decisionHeuristics`、`voiceProfile`、`boundaryNotes`
   - 研究计划中的 `advisorType`、`publicWebEnabled`、`slots`
   - 质量评分中的 `coverageScore`、`sourceQualityScore`、`consistencyScore`、`specificityScore`、`hallucinationRisk`
   - research warnings，以及 `research_extract_degraded` / `synthesize_skill_fallback` / `darwin_optimize` 等日志信息
 - `qualityWarnings` 会合并研究质量提醒和结构校验 warnings；即使 `validation.ok=true`，页面仍可能提示人工复核边界或补充资料
+
+### intake 定向验证
+
+1. 验证模糊需求分支会展示候选方向卡片，且不显示搜索引擎品牌：
+   - 设置 `ADVISOR_CREATION_ENABLED=true` 和 `LLM_PROVIDER=stub`
+   - 打开 `http://localhost:3000/advisors/new`
+   - 在 `想创建谁？` 输入 `我想找一个更会做投资判断的人`
+   - 点击 `开始判断并生成`
+   - 预期页面进入候选方向选择态，出现 2-3 个候选方向卡片
+   - 预期页面不显示 `Tavily`、`DuckDuckGo`、`SearXNG` 文案，只显示方向说明和创建动作
+   - 自动化回归可运行：`pnpm --filter web test -- --run src/components/advisors/advisor-build-form.test.tsx`
+
+2. 验证 intake 在 `stub` / 模型异常 / 非法 JSON 时会回退模板候选：
+   - `stub` 场景：保持 `LLM_PROVIDER=stub`，重复上面的模糊需求输入；预期仍返回模板候选卡片而不是报错
+   - 模型异常与非法 JSON 场景：运行 `PYTHONPATH=apps/api pytest apps/api/tests/test_llm_service.py apps/api/tests/test_advisor_create_intake_service.py apps/api/tests/test_advisor_create_intake_route.py -q`
+   - 预期上述测试通过；其中覆盖 `stub` 模糊需求候选、模型调用异常返回 `None`、非法 JSON 返回 `None`、以及 service 层回退模板候选
 
 ### 顾问生命周期
 
@@ -334,14 +392,15 @@ DELETE /api/personas/{slug}
 1. 启动前设置 `ADVISOR_CREATION_ENABLED=true` 和 `LLM_PROVIDER=stub`
 2. 打开 `http://localhost:3000/advisors/new`
 3. 先做一个公开人物 smoke：输入 `段永平` 后提交
-4. 等待 `/advisor-builds/<job_id>` 进入 `等待确认`，确认 build detail 展示研究质量、当前草稿状态、研究计划和质量评分
-5. 在同一个 build detail 中确认可看到研究来源摘要；若当前网络不可用，也应看到降级提醒而不是整单失败
-6. 再做一个主题顾问 smoke：例如 `Growth Framework Advisor` 或 `小红书增长顾问`
-7. 确认这次 build detail 的研究计划类型为主题顾问，且 `publicWebEnabled` 仍为启用状态
-8. 再做一个自定义顾问 smoke：例如 `我的内部策略顾问`，并在备注里写 `只基于团队方法论`
-9. 确认 build detail 显示为自定义信息草稿，研究计划中的 `publicWebEnabled` 为关闭，页面仍能生成可发布预览
-10. 任选一个校验通过的 build 点击发布，并确认 `/personas/<slug>` 可以打开
-11. 确认 `/advisors` 能发现该顾问，`/api/router` 能路由到该顾问，`/chat?persona=<slug>` 能进入并使用该顾问
+4. 建议同时补一段 `补充资料文本`，并上传 1 个小文件，确认 create flow 能同时接受 staged source 和手工文本
+5. 等待 `/advisor-builds/<job_id>` 进入 `等待确认`，确认 build detail 展示研究质量、当前草稿状态、研究计划、`调研摘要` 和 `提炼摘要`
+6. 在同一个 build detail 中确认可看到研究来源摘要；若当前网络不可用，也应看到降级提醒而不是整单失败
+7. 再做一个主题顾问 smoke：例如 `Growth Framework Advisor` 或 `小红书增长顾问`
+8. 确认这次 build detail 的研究计划类型为主题顾问，且 `publicWebEnabled` 仍为启用状态
+9. 再做一个自定义顾问 smoke：例如 `我的内部策略顾问`，并在备注里写 `只基于团队方法论`
+10. 确认 build detail 显示为自定义信息草稿，研究计划中的 `publicWebEnabled` 为关闭，页面仍能生成可发布预览
+11. 任选一个校验通过的 build 点击发布，并确认 `/personas/<slug>` 可以打开
+12. 确认 `/advisors` 能发现该顾问，`/api/router` 能路由到该顾问，`/chat?persona=<slug>` 能进入并使用该顾问
 
 ### 本地 smoke checks
 

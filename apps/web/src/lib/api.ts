@@ -84,7 +84,7 @@ export type EnhancedAdvisorProfile = {
   conversationStarters?: string[];
   qualityWarnings?: string[];
   notes?: string;
-  lifecycleState?: "active" | "archived" | string;
+  lifecycleState?: "active" | "archived" | "deleted" | string;
   archivedAt?: string | null;
   archivedReason?: string | null;
 };
@@ -98,7 +98,66 @@ export type AdvisorBuildCreatePayload = {
   best_for?: string[];
   not_best_for?: string[];
   categories?: string[];
+  source_ids?: string[];
+  source_texts?: string[];
 };
+
+export type AdvisorSourceUploadItem = {
+  sourceId: string;
+  kind: string;
+  title?: string | null;
+  mediaType?: string | null;
+  sizeBytes?: number | null;
+};
+
+export type AdvisorSourceUploadResponse = {
+  items: AdvisorSourceUploadItem[];
+};
+
+export type AdvisorCreateIntakePayload = {
+  query: string;
+  creationType: "persona" | "direction";
+  useCase?: string;
+  notes?: string;
+};
+
+export type AdvisorCreatePrefill = {
+  name: string;
+  focus?: string;
+  useCase?: string;
+  categories?: string[];
+  bestFor?: string[];
+  notBestFor?: string[];
+  notes?: string;
+};
+
+export type AdvisorCreateCandidate = {
+  key: string;
+  name: string;
+  candidateType: "persona_direction" | "theme_direction" | "advisor_direction";
+  candidateRank: "primary" | "alternative";
+  generationSource: "llm" | "template_fallback";
+  coreLens: string;
+  whyFit: string;
+  limitations: string;
+  prefill: AdvisorCreatePrefill;
+};
+
+export type AdvisorCreateIntakeResult =
+  | {
+      mode: "direct_build";
+      normalizedQuery: string;
+      prefill: AdvisorCreatePrefill;
+      normalizedNeed?: null;
+      candidates?: [];
+    }
+  | {
+      mode: "candidate_choice";
+      normalizedNeed: string;
+      candidates: AdvisorCreateCandidate[];
+      normalizedQuery?: null;
+      prefill?: null;
+    };
 
 export type AdvisorBuildEvent = {
   at: string;
@@ -166,12 +225,34 @@ export type AdvisorBuildDarwinReport = {
   weakestDimensions?: AdvisorBuildDarwinDimension[];
 };
 
+export type AdvisorBuildSlotSummaryItem = {
+  key?: string;
+  status?: string;
+  sourceCount?: number;
+  highlights?: string[];
+};
+
+export type AdvisorBuildSlotSummary = {
+  completedSlots?: string[];
+  degradedSlots?: string[];
+  items?: AdvisorBuildSlotSummaryItem[];
+};
+
+export type AdvisorBuildDistillationSummary = {
+  coreMentalModels?: string[];
+  decisionHeuristics?: string[];
+  voiceProfile?: string[];
+  boundaryNotes?: string[];
+};
+
 export type AdvisorBuildStatus = {
   id: string;
   status: "queued" | "running" | "needs_review" | "failed" | "published";
   name: string;
   slug: string;
   current_step: string;
+  slot_summary?: AdvisorBuildSlotSummary | null;
+  distillation_summary?: AdvisorBuildDistillationSummary | null;
   error: string | null;
   artifact_preview: string | null;
   profile_preview: EnhancedAdvisorProfile | null;
@@ -527,13 +608,106 @@ function normalizeDarwinPreview(value: unknown): AdvisorBuildDarwinReport | null
     : null;
 }
 
+function normalizeSlotSummaryItem(value: unknown): AdvisorBuildSlotSummaryItem | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const item = value as Record<string, unknown>;
+  const highlights = normalizeStringList(item.highlights);
+  const normalized: AdvisorBuildSlotSummaryItem = {
+    key: normalizeTrimmedString(item.key) ?? undefined,
+    status: normalizeTrimmedString(item.status) ?? undefined,
+    sourceCount: normalizeOptionalNumber(item.sourceCount),
+    highlights,
+  };
+
+  return normalized.key || normalized.status || normalized.sourceCount !== undefined || highlights.length
+    ? normalized
+    : null;
+}
+
+function normalizeSlotSummary(value: unknown): AdvisorBuildSlotSummary | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const summary = value as Record<string, unknown>;
+  const completedSlots = normalizeStringList(summary.completedSlots);
+  const degradedSlots = normalizeStringList(summary.degradedSlots);
+  const items = Array.isArray(summary.items)
+    ? summary.items
+        .map((item) => normalizeSlotSummaryItem(item))
+        .filter((item): item is AdvisorBuildSlotSummaryItem => Boolean(item))
+    : [];
+  const normalized: AdvisorBuildSlotSummary = {
+    completedSlots,
+    degradedSlots,
+    items,
+  };
+
+  return completedSlots.length || degradedSlots.length || items.length ? normalized : null;
+}
+
+function normalizeDistillationSummary(value: unknown): AdvisorBuildDistillationSummary | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const summary = value as Record<string, unknown>;
+  const normalized: AdvisorBuildDistillationSummary = {
+    coreMentalModels: normalizeStringList(summary.coreMentalModels),
+    decisionHeuristics: normalizeStringList(summary.decisionHeuristics),
+    voiceProfile: normalizeStringList(summary.voiceProfile),
+    boundaryNotes: normalizeStringList(summary.boundaryNotes),
+  };
+
+  return normalized.coreMentalModels?.length || normalized.decisionHeuristics?.length ||
+    normalized.voiceProfile?.length || normalized.boundaryNotes?.length
+    ? normalized
+    : null;
+}
+
 function normalizeAdvisorBuildStatus(
   value: AdvisorBuildStatus,
 ): AdvisorBuildStatus {
   return {
     ...value,
+    slot_summary: normalizeSlotSummary(value.slot_summary),
+    distillation_summary: normalizeDistillationSummary(value.distillation_summary),
     research_preview: normalizeResearchPreview(value.research_preview),
     darwin_preview: normalizeDarwinPreview(value.darwin_preview),
+  };
+}
+
+function normalizeAdvisorCreateCandidate(
+  value: AdvisorCreateCandidate,
+): AdvisorCreateCandidate {
+  return {
+    ...value,
+    candidateRank: value.candidateRank,
+    generationSource: value.generationSource,
+    prefill: {
+      ...value.prefill,
+    },
+  };
+}
+
+function normalizeAdvisorCreateIntakeResult(
+  value: AdvisorCreateIntakeResult,
+): AdvisorCreateIntakeResult {
+  if (value.mode === "candidate_choice") {
+    return {
+      ...value,
+      candidates: value.candidates.map(normalizeAdvisorCreateCandidate),
+    };
+  }
+
+  return {
+    ...value,
+    prefill: {
+      ...value.prefill,
+    },
   };
 }
 
@@ -646,6 +820,46 @@ export async function createAdvisorBuild(
   return (await response.json()) as AdvisorBuildCreateResponse;
 }
 
+export async function uploadAdvisorSource(
+  file: File,
+): Promise<AdvisorSourceUploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${getApiBaseUrl()}/api/advisor-sources/upload`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `上传顾问资料失败：${response.status}`),
+    );
+  }
+
+  return (await response.json()) as AdvisorSourceUploadResponse;
+}
+
+export async function requestAdvisorCreateIntake(
+  payload: AdvisorCreateIntakePayload,
+): Promise<AdvisorCreateIntakeResult> {
+  const response = await fetch(`${getApiBaseUrl()}/api/advisor-create/intake`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(response, `创建顾问入口判断失败：${response.status}`),
+    );
+  }
+
+  return normalizeAdvisorCreateIntakeResult(
+    (await response.json()) as AdvisorCreateIntakeResult,
+  );
+}
+
 export async function getAdvisorBuild(buildId: string): Promise<AdvisorBuildStatus> {
   const response = await fetch(`${getApiBaseUrl()}/api/advisor-builds/${buildId}`, {
     cache: "no-store",
@@ -711,14 +925,14 @@ export async function rebuildPersona(
   return (await response.json()) as AdvisorBuildCreateResponse;
 }
 
-export async function archivePersona(slug: string): Promise<PersonaDetail> {
+export async function deletePersona(slug: string): Promise<PersonaDetail> {
   const response = await fetch(`${getApiBaseUrl()}/api/personas/${slug}`, {
     method: "DELETE",
   });
 
   if (!response.ok) {
     throw new Error(
-      await readApiErrorMessage(response, `归档顾问失败：${response.status}`),
+      await readApiErrorMessage(response, `删除顾问失败：${response.status}`),
     );
   }
 

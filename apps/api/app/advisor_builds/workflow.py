@@ -12,6 +12,8 @@ from app.agent_runtime.schemas import RuntimeContext, RuntimeStep
 from app.llm.client import create_llm_client, get_setting
 
 from .darwin_lite import evaluate_skill_markdown, optimize_skill_markdown
+from .distillation import distill_slot_results
+from .parallel_research import run_parallel_slot_research
 from .research_executor import execute_research_plan
 from .profile import clean_string_list, fallback_profile, normalize_profile
 from .prompts import build_profile_messages, build_repair_messages, build_skill_messages
@@ -24,6 +26,9 @@ from .research import (
 from .research_planner import build_research_plan
 from .research_synthesizer import synthesize_research_assets
 from .schemas import AdvisorBuildSource, AdvisorBuildValidation
+from .skill_sanitizer import sanitize_skill_markdown
+from .slot_planner import build_slot_plan
+from .source_ingest import build_source_manifest
 from .validator import validate_skill
 
 
@@ -45,10 +50,12 @@ def create_advisor_build_steps(
     )
     return [
         RuntimeStep(name="intake", handler=workflow.intake),
+        RuntimeStep(name="source_ingest", handler=workflow.source_ingest),
         RuntimeStep(name="advisor_classify", handler=workflow.advisor_classify),
         RuntimeStep(name="research_plan", handler=workflow.research_plan),
-        RuntimeStep(name="research_extract", handler=workflow.research_extract),
-        RuntimeStep(name="research_synthesize", handler=workflow.research_synthesize),
+        RuntimeStep(name="parallel_research", handler=workflow.parallel_research),
+        RuntimeStep(name="research_summarize", handler=workflow.research_summarize),
+        RuntimeStep(name="distill", handler=workflow.distill),
         RuntimeStep(name="profile_generate", handler=workflow.profile_generate),
         RuntimeStep(name="synthesize_skill", handler=workflow.synthesize_skill),
         RuntimeStep(name="validate", handler=workflow.validate),
@@ -80,6 +87,18 @@ class AdvisorBuildWorkflow:
             context.job.request.get("reference_urls", []),
         )
 
+    def source_ingest(self, context: RuntimeContext) -> None:
+        manifest = build_source_manifest(
+            context.job.request,
+            max_text_chars=self.max_source_chars,
+        )
+        self.store.write_artifact_json(context.build_id, "source-manifest.json", manifest)
+        self.store.append_event(
+            context.build_id,
+            "source_ingest",
+            f"已整理本地来源清单：{len(manifest.get('items', []))} 项。",
+        )
+
     def advisor_classify(self, context: RuntimeContext) -> None:
         mode = classify_advisor_request(context.job.request)
         self.store.write_artifact_text(context.build_id, "advisor-mode.txt", mode)
@@ -90,6 +109,10 @@ class AdvisorBuildWorkflow:
         )
 
     def research_plan(self, context: RuntimeContext) -> None:
+        advisor_type = self._read_advisor_mode(context.build_id)
+        source_manifest = self._read_source_manifest(context.build_id)
+        slot_plan = build_slot_plan(advisor_type, context.job.request, source_manifest)
+        self.store.write_artifact_json(context.build_id, "slot-plan.json", slot_plan)
         plan = build_research_plan(context.job.request)
         self.store.write_artifact_json(context.build_id, "research-plan.json", plan)
         self.store.append_event(
@@ -98,35 +121,76 @@ class AdvisorBuildWorkflow:
             f"已生成研究计划：{plan['advisorType']}。",
         )
 
-    def research_extract(self, context: RuntimeContext) -> None:
+    def parallel_research(self, context: RuntimeContext) -> None:
         self.store.append_event(
             context.build_id,
-            "research_extract",
+            "parallel_research",
             "正在执行来源检索、结构化抽取，并生成兼容现有预览的研究摘要。",
         )
         plan = self._read_research_plan(context.build_id)
         mode = self._read_advisor_mode(context.build_id, plan=plan)
+        slot_plan = self._read_slot_plan(context.build_id)
+        source_manifest = self._read_source_manifest(context.build_id)
+        if isinstance(source_manifest, dict):
+            source_manifest = {**source_manifest, "advisorType": mode}
         sources = self._read_collected_sources(context.build_id)
+        executor_sources: list[dict[str, object]] = []
+        extractions: list[dict[str, object]] = []
         try:
-            executor_result = execute_research_plan(context.job.request, plan)
+            parallel_result = run_parallel_slot_research(
+                build_dir=self.store.build_dir(context.build_id),
+                slot_plan=slot_plan,
+                source_manifest=source_manifest,
+                request_payload=context.job.request,
+            )
         except Exception as exc:
-            executor_result = {"sources": [], "extractions": []}
+            parallel_result = {"completedSlots": [], "degradedSlots": [], "items": []}
             self.store.append_event(
                 context.build_id,
-                "research_extract_degraded",
+                "parallel_research_degraded",
                 f"实时检索暂时不可用，已降级为本地研究摘要：{exc}",
             )
-        executor_sources = (
-            executor_result.get("sources")
-            if isinstance(executor_result, dict) and isinstance(executor_result.get("sources"), list)
-            else []
-        )
-        extractions = (
-            executor_result.get("extractions")
-            if isinstance(executor_result, dict)
-            and isinstance(executor_result.get("extractions"), list)
-            else []
-        )
+        else:
+            slot_items = (
+                parallel_result.get("items")
+                if isinstance(parallel_result, dict) and isinstance(parallel_result.get("items"), list)
+                else []
+            )
+            executor_sources, extractions = _collect_parallel_slot_outputs(slot_items)
+            if not executor_sources and not extractions:
+                try:
+                    executor_result = execute_research_plan(context.job.request, plan)
+                except Exception as exc:
+                    self.store.append_event(
+                        context.build_id,
+                        "parallel_research_degraded",
+                        f"实时检索暂时不可用，已降级为本地研究摘要：{exc}",
+                    )
+                else:
+                    executor_sources = (
+                        executor_result.get("sources")
+                        if isinstance(executor_result, dict)
+                        and isinstance(executor_result.get("sources"), list)
+                        else []
+                    )
+                    extractions = (
+                        executor_result.get("extractions")
+                        if isinstance(executor_result, dict)
+                        and isinstance(executor_result.get("extractions"), list)
+                        else []
+                    )
+            degraded_slots = (
+                parallel_result.get("degradedSlots")
+                if isinstance(parallel_result, dict)
+                and isinstance(parallel_result.get("degradedSlots"), list)
+                else []
+            )
+            if degraded_slots:
+                self.store.append_event(
+                    context.build_id,
+                    "parallel_research_degraded",
+                    f"部分研究槽位降级完成：{', '.join(str(item) for item in degraded_slots)}。",
+                )
         research_sources = build_research_sources(
             context.job.request,
             mode=mode,
@@ -144,10 +208,10 @@ class AdvisorBuildWorkflow:
             extractions,
         )
 
-    def research_synthesize(self, context: RuntimeContext) -> None:
+    def research_summarize(self, context: RuntimeContext) -> None:
         self.store.append_event(
             context.build_id,
-            "research_synthesize",
+            "research_summarize",
             "正在归并研究抽取结果并计算研究质量评分。",
         )
         plan = self._read_research_plan(context.build_id)
@@ -182,6 +246,29 @@ class AdvisorBuildWorkflow:
             ),
         )
 
+    def distill(self, context: RuntimeContext) -> None:
+        advisor_type = self._read_advisor_mode(context.build_id)
+        slot_results = self._read_slot_results(context.build_id)
+        slot_summary = build_slot_summary(slot_results)
+        distillation_summary = distill_slot_results(advisor_type, slot_results)
+        self.store.write_artifact_json(context.build_id, "slot-summary.json", slot_summary)
+        self.store.write_artifact_json(
+            context.build_id,
+            "distillation-summary.json",
+            distillation_summary,
+        )
+        self.store.append_event(
+            context.build_id,
+            "distill",
+            "已生成研究摘要与质量评分，准备提炼为顾问画像。",
+        )
+
+    def research_extract(self, context: RuntimeContext) -> None:
+        self.parallel_research(context)
+
+    def research_synthesize(self, context: RuntimeContext) -> None:
+        self.research_summarize(context)
+
     def profile_generate(self, context: RuntimeContext) -> None:
         self.store.append_event(
             context.build_id,
@@ -192,6 +279,10 @@ class AdvisorBuildWorkflow:
             context.build_id,
             "research-summary.md",
         ) or ""
+        distillation_summary = self._safe_read_artifact_json(
+            context.build_id,
+            "distillation-summary.json",
+        )
         research_signals = self._read_research_signals(context.build_id)
         research_score = self._read_research_score(context.build_id)
         research_sources = self._read_research_sources_payload(context.build_id)
@@ -201,6 +292,9 @@ class AdvisorBuildWorkflow:
             research_signals,
             research_score,
             research_sources,
+            distillation_summary=(
+                distillation_summary if isinstance(distillation_summary, dict) else None
+            ),
         )
         self.store.write_artifact_json(context.build_id, "profile.json", profile)
 
@@ -214,6 +308,10 @@ class AdvisorBuildWorkflow:
             context.build_id,
             "research-summary.md",
         ) or ""
+        distillation_summary = self._safe_read_artifact_json(
+            context.build_id,
+            "distillation-summary.json",
+        )
         research_signals = self._read_research_signals(context.build_id)
         research_score = self._read_research_score(context.build_id)
         research_sources = self._read_research_sources_payload(context.build_id)
@@ -227,6 +325,9 @@ class AdvisorBuildWorkflow:
             research_score=research_score,
             research_sources=research_sources,
             profile=profile,
+            distillation_summary=(
+                distillation_summary if isinstance(distillation_summary, dict) else None
+            ),
             template_path=self.template_path,
             extraction_framework_path=self.extraction_framework_path,
             on_fallback=fallback_messages.append,
@@ -253,6 +354,14 @@ class AdvisorBuildWorkflow:
         )
         if darwin_report:
             self.store.write_artifact_json(context.build_id, "darwin-lite.json", darwin_report)
+        sanitized_markdown = sanitize_skill_markdown(skill_markdown)
+        if sanitized_markdown != skill_markdown:
+            skill_markdown = sanitized_markdown
+            self.store.append_event(
+                context.build_id,
+                "sanitize_skill",
+                "已清理开场示例中的抓取残留与噪音文案。",
+            )
         self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
 
     def validate(self, context: RuntimeContext) -> None:
@@ -275,17 +384,16 @@ class AdvisorBuildWorkflow:
             self.store.write_artifact_text(context.build_id, "SKILL.md", skill_markdown)
             validation = validate_skill(skill_markdown, profile, slug=context.job.slug)
 
-        validation = validation.model_copy(
-            update={
-                "warnings": [
-                    str(item).strip()
-                    for item in profile.get("qualityWarnings", [])
-                    if str(item).strip()
-                ]
-                if isinstance(profile.get("qualityWarnings"), list)
-                else []
-            }
+        merged_warnings = merge_quality_warnings(
+            validation.warnings,
+            profile.get("qualityWarnings") if isinstance(profile, dict) else [],
         )
+        validation = validation.model_copy(
+            update={"warnings": merged_warnings}
+        )
+        if isinstance(profile, dict):
+            profile = {**profile, "qualityWarnings": merged_warnings}
+            self.store.write_artifact_json(context.build_id, "profile.json", profile)
         self.store.write_artifact_json(
             context.build_id,
             "validation.json",
@@ -473,6 +581,46 @@ class AdvisorBuildWorkflow:
             return {}
         return payload if isinstance(payload, dict) else {}
 
+    def _read_source_manifest(self, build_id: str) -> dict[str, object]:
+        payload = self._safe_read_artifact_json(build_id, "source-manifest.json")
+        return payload if isinstance(payload, dict) else {}
+
+    def _read_slot_plan(self, build_id: str) -> dict[str, object]:
+        payload = self._safe_read_artifact_json(build_id, "slot-plan.json")
+        return payload if isinstance(payload, dict) else {}
+
+    def _read_slot_results(self, build_id: str) -> dict[str, dict[str, object]]:
+        slot_plan = self._read_slot_plan(build_id)
+        slots = slot_plan.get("slots") if isinstance(slot_plan, dict) else None
+        slot_keys: list[str] = []
+        if isinstance(slots, list):
+            slot_keys = [
+                str(slot.get("key") or "").strip()
+                for slot in slots
+                if isinstance(slot, dict) and str(slot.get("key") or "").strip()
+            ]
+        slot_results_dir = self.store.build_dir(build_id) / "slot-results"
+        if slot_results_dir.exists():
+            for path in sorted(slot_results_dir.glob("*.json")):
+                if path.stem not in slot_keys:
+                    slot_keys.append(path.stem)
+
+        results: dict[str, dict[str, object]] = {}
+        for slot_key in slot_keys:
+            payload = self._safe_read_slot_result(build_id, slot_key)
+            if isinstance(payload, dict):
+                results[slot_key] = payload
+                continue
+            results[slot_key] = {
+                "slot": slot_key,
+                "status": "degraded",
+                "error": "slot result missing or unreadable",
+                "highlights": [],
+                "sources": [],
+                "extractions": [],
+            }
+        return results
+
     def _read_collected_sources(self, build_id: str) -> list[AdvisorBuildSource]:
         payload = self.store.read_sources(build_id) or []
         if not isinstance(payload, list):
@@ -502,6 +650,13 @@ class AdvisorBuildWorkflow:
     def _safe_read_artifact_json(self, build_id: str, name: str) -> object:
         try:
             return self.store.read_artifact_json(build_id, name)
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
+            return None
+
+    def _safe_read_slot_result(self, build_id: str, slot_key: str) -> object:
+        path = self.store.build_dir(build_id) / "slot-results" / f"{slot_key}.json"
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError, ValueError, TypeError):
             return None
 
@@ -548,10 +703,16 @@ def generate_profile(
     research_signals: dict[str, object] | None = None,
     research_score: dict[str, object] | None = None,
     research_sources: list[dict[str, object]] | None = None,
+    distillation_summary: dict[str, object] | None = None,
 ) -> dict[str, object]:
     provider = (get_setting("LLM_PROVIDER", "stub") or "stub").lower()
     if provider == "stub":
-        return fallback_profile(request_payload, research_signals, research_score)
+        return fallback_profile(
+            request_payload,
+            research_signals,
+            research_score,
+            distillation_summary,
+        )
 
     try:
         result = create_llm_client(
@@ -563,12 +724,24 @@ def generate_profile(
                 research_signals,
                 research_score,
                 research_sources,
+                distillation_summary,
             )
         )
         parsed = extract_json_object(result.answer)
-        return normalize_profile(parsed, request_payload, research_signals, research_score)
+        return normalize_profile(
+            parsed,
+            request_payload,
+            research_signals,
+            research_score,
+            distillation_summary,
+        )
     except Exception:
-        return fallback_profile(request_payload, research_signals, research_score)
+        return fallback_profile(
+            request_payload,
+            research_signals,
+            research_score,
+            distillation_summary,
+        )
 
 
 def generate_skill_markdown(
@@ -580,6 +753,7 @@ def generate_skill_markdown(
     research_score: dict[str, object] | None,
     research_sources: list[dict[str, object]] | None,
     profile: dict[str, object],
+    distillation_summary: dict[str, object] | None = None,
     template_path: Path,
     extraction_framework_path: Path,
     on_fallback: Callable[[str], None] | None = None,
@@ -594,6 +768,7 @@ def generate_skill_markdown(
             research_score,
             research_sources,
             profile,
+            distillation_summary,
         )
 
     template = template_path.read_text(encoding="utf-8") if template_path.exists() else ""
@@ -613,6 +788,7 @@ def generate_skill_markdown(
         research_score=research_score,
         research_sources=research_sources,
         profile=profile,
+        distillation_summary=distillation_summary,
         template=template,
         extraction=extraction,
     )
@@ -634,6 +810,7 @@ def generate_skill_markdown(
             research_score,
             research_sources,
             profile,
+            distillation_summary,
         )
 
     content = strip_markdown_fence(result.answer)
@@ -651,6 +828,7 @@ def generate_skill_markdown(
             research_score,
             research_sources,
             profile,
+            distillation_summary,
         )
     return content
 
@@ -686,6 +864,18 @@ def profile_with_quality_warning(
     return {**profile, "qualityWarnings": warnings}
 
 
+def merge_quality_warnings(*warning_groups: object) -> list[str]:
+    merged: list[str] = []
+    for group in warning_groups:
+        if not isinstance(group, list):
+            continue
+        for item in group:
+            warning = str(item).strip()
+            if warning and warning not in merged:
+                merged.append(warning)
+    return merged
+
+
 def fallback_skill_markdown(
     slug: str,
     request_payload: dict[str, object],
@@ -694,6 +884,7 @@ def fallback_skill_markdown(
     research_score: dict[str, object] | None,
     research_sources: list[dict[str, object]] | None,
     profile: dict[str, object],
+    distillation_summary: dict[str, object] | None = None,
 ) -> str:
     name = str(request_payload.get("name") or "自建顾问")
     focus = str(request_payload.get("focus") or "复杂问题分析")
@@ -701,16 +892,24 @@ def fallback_skill_markdown(
     notes = str(request_payload.get("notes") or "保持自然、直接、可执行的对话风格")
     expertise = clean_string_list(profile.get("expertise"), limit=4)
     signature_beliefs = clean_string_list(
-        (research_signals or {}).get("signatureBeliefs"),
+        (distillation_summary or {}).get("coreMentalModels")
+        or (research_signals or {}).get("signatureBeliefs"),
         limit=4,
     )
     tone_descriptors = clean_string_list(
-        (research_signals or {}).get("toneDescriptors"),
+        (distillation_summary or {}).get("voiceProfile")
+        or (research_signals or {}).get("toneDescriptors"),
         limit=4,
     )
     decision_patterns = clean_string_list(
-        (research_signals or {}).get("decisionPatterns"),
+        (distillation_summary or {}).get("decisionHeuristics")
+        or (research_signals or {}).get("decisionPatterns"),
         limit=4,
+    )
+    boundary_notes = clean_string_list(
+        (distillation_summary or {}).get("boundaryNotes"),
+        limit=4,
+        item_limit=160,
     )
     research_warnings = clean_string_list(
         (research_score or {}).get("warnings"),
@@ -731,6 +930,7 @@ def fallback_skill_markdown(
         research_score=research_score,
         best_for=best_for,
         not_best_for=not_best_for,
+        extra_notes=boundary_notes,
     )
     return f"""---
 name: {slug}-perspective
@@ -876,6 +1076,7 @@ def _build_example_style_source_appendix(
     research_score: dict[str, object] | None,
     best_for: list[str],
     not_best_for: list[str],
+    extra_notes: list[str] | None = None,
 ) -> str:
     first_party: list[str] = []
     second_party: list[str] = []
@@ -940,6 +1141,9 @@ def _build_example_style_source_appendix(
         notes.append(f"更适合处理：{'、'.join(best_for[:3])}")
     if not_best_for:
         notes.append(f"当前边界提醒：{'、'.join(not_best_for[:3])}")
+    for note in clean_string_list(extra_notes, limit=4, item_limit=160):
+        if note not in notes:
+            notes.append(note)
     notes.extend(warnings)
 
     return "\n".join(
@@ -957,6 +1161,63 @@ def _build_example_style_source_appendix(
             *[f"- {note}" for note in notes],
         ]
     )
+
+
+def _collect_parallel_slot_outputs(
+    slot_items: list[object],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    sources: list[dict[str, object]] = []
+    extractions: list[dict[str, object]] = []
+    seen_urls: set[str] = set()
+    seen_source_ids: set[str] = set()
+
+    for slot_item in slot_items:
+        if not isinstance(slot_item, dict):
+            continue
+
+        slot_sources = slot_item.get("sources")
+        if isinstance(slot_sources, list):
+            for source in slot_sources:
+                if not isinstance(source, dict):
+                    continue
+                url = str(source.get("url") or "").strip()
+                source_id = str(source.get("id") or "").strip()
+                if url and url in seen_urls:
+                    continue
+                if source_id and source_id in seen_source_ids:
+                    continue
+                if url:
+                    seen_urls.add(url)
+                if source_id:
+                    seen_source_ids.add(source_id)
+                sources.append(source)
+
+        slot_extractions = slot_item.get("extractions")
+        if isinstance(slot_extractions, list):
+            extractions.extend(
+                extraction
+                for extraction in slot_extractions
+                if isinstance(extraction, dict)
+            )
+
+    return sources, extractions
+
+
+def build_slot_summary(slot_results: dict[str, dict[str, object]]) -> dict[str, object]:
+    completed_slots: list[str] = []
+    degraded_slots: list[str] = []
+
+    for slot_key, payload in slot_results.items():
+        status = str(payload.get("status") or "").strip().lower()
+        if status == "degraded":
+            degraded_slots.append(slot_key)
+            continue
+        completed_slots.append(slot_key)
+
+    return {
+        "completedSlots": completed_slots,
+        "degradedSlots": degraded_slots,
+    }
 
 
 def _format_source_line(source: dict[str, object]) -> str:

@@ -350,6 +350,30 @@ def execute_research_plan(
     return {"sources": sources, "extractions": extractions}
 
 
+def run_slot_research(
+    slot: dict[str, object],
+    request_payload: dict[str, object],
+    source_manifest: dict[str, object],
+) -> dict[str, object]:
+    slot_key = str(slot.get("key") or "").strip()
+    if not slot_key:
+        raise ValueError("Slot key is required.")
+
+    plan = _build_slot_plan_for_execution(slot_key, source_manifest)
+    result = execute_research_plan(request_payload, plan)
+    sources = result.get("sources") if isinstance(result.get("sources"), list) else []
+    extractions = (
+        result.get("extractions") if isinstance(result.get("extractions"), list) else []
+    )
+    return {
+        "slot": slot_key,
+        "status": "ok",
+        "sources": sources,
+        "extractions": extractions,
+        "highlights": _build_slot_highlights(extractions),
+    }
+
+
 def _build_search_query(
     request_payload: dict[str, object],
     plan: dict[str, object],
@@ -372,6 +396,54 @@ def _build_search_query(
     elif advisor_type == "topic_advisor":
         segments.append("framework guide best practices")
     return " ".join(segments[:4]).strip()
+
+
+def _build_slot_plan_for_execution(
+    slot_key: str,
+    source_manifest: dict[str, object],
+) -> dict[str, object]:
+    advisor_type = str(source_manifest.get("advisorType") or "").strip()
+    if advisor_type not in {"public_figure", "known_topic_or_brand", "custom_or_fictional"}:
+        advisor_type = "public_figure"
+
+    slot_aliases = {
+        "writings": "signature_beliefs",
+        "conversations": "tone",
+        "expression_dna": "tone",
+        "external_views": "identity",
+        "decisions": "signature_beliefs",
+        "timeline": "identity",
+    }
+
+    return {
+        "advisorType": advisor_type,
+        "slots": ["identity", slot_aliases.get(slot_key, "signature_beliefs"), "tone"],
+        "publicWebEnabled": True,
+        "retrievalBudget": {"maxSources": 3, "maxFetchChars": 12000},
+    }
+
+
+def _build_slot_highlights(extractions: list[dict[str, object]]) -> list[str]:
+    highlights: list[str] = []
+    for extraction in extractions:
+        if not isinstance(extraction, dict):
+            continue
+        highlights.extend(
+            _coerce_string_items(extraction.get("beliefs"))
+            + _coerce_string_items(extraction.get("patterns"))
+            + _coerce_string_items(extraction.get("supportingSnippets"))
+        )
+        if len(highlights) >= 4:
+            break
+    return _dedupe(highlights, limit=4)
+
+
+def _coerce_string_items(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
 
 
 def _estimate_credibility(url: str) -> str:

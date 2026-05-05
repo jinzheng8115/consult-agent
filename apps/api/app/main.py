@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.advisor_router.router import router as advisor_router
 from app.advisor_builds.router import router as advisor_builds_router
+from app.advisor_builds.source_router import router as advisor_sources_router
 from app.advisor_builds.service import recover_pending_advisor_builds
 from app.chat.router import router as chat_router
 from app.personas.router import router as persona_router
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(persona_router)
     app.include_router(advisor_router)
     app.include_router(advisor_builds_router)
+    app.include_router(advisor_sources_router)
     app.include_router(chat_router)
     app.include_router(sessions_router)
     return app
