@@ -348,11 +348,14 @@ def test_workflow_research_plan_step_persists_research_plan_artifact(tmp_path):
     assert persisted_plan is not None
     assert persisted_plan["advisorType"] == "public_figure"
     assert persisted_plan["publicWebEnabled"] is True
-    assert steps[1:5] == [
+    assert steps[1:8] == [
+        "source_ingest",
         "advisor_classify",
         "research_plan",
-        "research_extract",
-        "research_synthesize",
+        "parallel_research",
+        "research_summarize",
+        "distill",
+        "profile_generate",
     ]
     assert any(
         event.step == "research_plan" and "public_figure" in event.message
@@ -1235,7 +1238,7 @@ def test_workflow_research_extract_degrades_when_executor_raises(tmp_path, monke
     assert persisted_summary is not None
     assert persisted_signals is not None
     assert persisted_signals["mode"] == "public_figure"
-    assert any(event.step == "research_extract_degraded" for event in events)
+    assert any(event.step == "parallel_research_degraded" for event in events)
 
 
 def test_duplicate_url_merge_preserves_executor_source_mapping(tmp_path, monkeypatch):

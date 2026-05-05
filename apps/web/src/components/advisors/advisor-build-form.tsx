@@ -7,6 +7,7 @@ import {
   type AdvisorCreatePrefill,
   createAdvisorBuild,
   requestAdvisorCreateIntake,
+  uploadAdvisorSource,
 } from "../../lib/api";
 
 type AdvisorBuildFormProps = {
@@ -56,6 +57,13 @@ const CREATION_TYPE_COPY: Record<IntakeCreationType, CreationTypeCopy> = {
 function parseList(value: string) {
   return value
     .split(/[\n,，、]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parseSourceTexts(value: string) {
+  return value
+    .split(/\n{2,}/)
     .map((item) => item.trim())
     .filter(Boolean);
 }
@@ -111,6 +119,8 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
   const [useCase, setUseCase] = useState("");
   const [notes, setNotes] = useState("");
   const [referenceUrls, setReferenceUrls] = useState("");
+  const [sourceTexts, setSourceTexts] = useState("");
+  const [sourceFiles, setSourceFiles] = useState<File[]>([]);
   const [bestFor, setBestFor] = useState("");
   const [notBestFor, setNotBestFor] = useState("");
   const [categories, setCategories] = useState("");
@@ -279,6 +289,11 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
     setIsSubmitting(true);
     setMessage("");
     try {
+      const uploadedSourceIds = sourceFiles.length > 0
+        ? (
+          await Promise.all(sourceFiles.map((file) => uploadAdvisorSource(file)))
+        ).flatMap((result) => result.items.map((item) => item.sourceId))
+        : [];
       const build = await createAdvisorBuild({
         name: trimmedName,
         focus: focus.trim() || undefined,
@@ -288,6 +303,8 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
         best_for: parseList(bestFor),
         not_best_for: parseList(notBestFor),
         categories: parseList(categories),
+        source_ids: uploadedSourceIds,
+        source_texts: parseSourceTexts(sourceTexts),
       });
       if (onCreated) {
         onCreated(build.id);
@@ -359,7 +376,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-name">{activeCopy.promptLabel}</label>
               <input
-                disabled={isAnalyzing}
+                disabled={isAnalyzing || isSubmitting}
                 id="advisor-build-name"
                 onChange={(event) => updateName(event.target.value)}
                 placeholder={activeCopy.promptPlaceholder}
@@ -371,7 +388,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
             <div className="advisor-build-field">
               <label htmlFor="advisor-build-use-case">{activeCopy.useCaseLabel}</label>
               <textarea
-                disabled={isAnalyzing}
+                disabled={isAnalyzing || isSubmitting}
                 id="advisor-build-use-case"
                 onChange={(event) => updateUseCase(event.target.value)}
                 placeholder={activeCopy.useCasePlaceholder}
@@ -403,7 +420,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                 <div className="advisor-build-field">
                   <label htmlFor="advisor-build-focus">聚焦方向</label>
                   <input
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || isSubmitting}
                     id="advisor-build-focus"
                     onChange={(event) => setFocus(event.target.value)}
                     placeholder="例如：产品战略、交易纪律、内容增长"
@@ -413,9 +430,40 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                 </div>
 
                 <div className="advisor-build-field">
+                  <label htmlFor="advisor-build-source-texts">补充资料文本</label>
+                  <textarea
+                    disabled={isAnalyzing || isSubmitting}
+                    id="advisor-build-source-texts"
+                    onChange={(event) => setSourceTexts(event.target.value)}
+                    placeholder="可粘贴你手工整理的摘要、访谈摘录、会议笔记。用空行分隔多段资料。"
+                    rows={5}
+                    value={sourceTexts}
+                  />
+                  <small>适合补充你已经整理好的文本资料，系统会和链接研究一起使用。</small>
+                </div>
+
+                <div className="advisor-build-field">
+                  <label htmlFor="advisor-build-source-files">上传资料文件</label>
+                  <input
+                    accept=".txt,.md,.pdf,.doc,.docx"
+                    disabled={isAnalyzing || isSubmitting}
+                    id="advisor-build-source-files"
+                    multiple
+                    onChange={(event) => setSourceFiles(Array.from(event.target.files ?? []))}
+                    type="file"
+                  />
+                  <small>
+                    支持上传访谈、笔记或整理文档。文件会先上传为 staged source，再随创建请求一起提交。
+                  </small>
+                  {sourceFiles.length > 0 ? (
+                    <p>{`已选择 ${sourceFiles.length} 个文件：${sourceFiles.map((file) => file.name).join("，")}`}</p>
+                  ) : null}
+                </div>
+
+                <div className="advisor-build-field">
                   <label htmlFor="advisor-build-reference-urls">参考链接</label>
                   <textarea
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || isSubmitting}
                     id="advisor-build-reference-urls"
                     onChange={(event) => setReferenceUrls(event.target.value)}
                     placeholder="每行一个链接，最多 5 个。参考链接能提高准确度，但不是必须。"
@@ -429,7 +477,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                   <div className="advisor-build-field">
                     <label htmlFor="advisor-build-best-for">适合咨询的问题</label>
                     <textarea
-                      disabled={isAnalyzing}
+                      disabled={isAnalyzing || isSubmitting}
                       id="advisor-build-best-for"
                       onChange={(event) => setBestFor(event.target.value)}
                       placeholder="例如：产品取舍、增长策略、关键决策复盘"
@@ -440,7 +488,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                   <div className="advisor-build-field">
                     <label htmlFor="advisor-build-not-best-for">不适合处理的问题</label>
                     <textarea
-                      disabled={isAnalyzing}
+                      disabled={isAnalyzing || isSubmitting}
                       id="advisor-build-not-best-for"
                       onChange={(event) => setNotBestFor(event.target.value)}
                       placeholder="例如：医疗诊断、法律结论、实时投资建议"
@@ -453,7 +501,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                 <div className="advisor-build-field">
                   <label htmlFor="advisor-build-categories">分类或标签</label>
                   <input
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || isSubmitting}
                     id="advisor-build-categories"
                     onChange={(event) => setCategories(event.target.value)}
                     placeholder="例如：产品、创业、增长"
@@ -466,7 +514,7 @@ export function AdvisorBuildForm({ onCreated }: AdvisorBuildFormProps = {}) {
                 <div className="advisor-build-field">
                   <label htmlFor="advisor-build-notes">补充说明</label>
                   <textarea
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || isSubmitting}
                     id="advisor-build-notes"
                     onChange={(event) => setNotes(event.target.value)}
                     placeholder="可以写这位顾问的语气、禁区、你希望他重点帮助用户处理的问题。"

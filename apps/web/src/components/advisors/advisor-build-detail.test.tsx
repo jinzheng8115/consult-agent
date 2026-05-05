@@ -46,6 +46,8 @@ describe("AdvisorBuildDetail", () => {
     expect(await screen.findByText("新顾问草稿")).toBeTruthy();
     expect(screen.queryByText("研究质量")).toBeNull();
     expect(screen.queryByText("当前草稿状态")).toBeNull();
+    expect(screen.queryByText("调研摘要")).toBeNull();
+    expect(screen.queryByText("提炼摘要")).toBeNull();
   });
 
   it("shows research visibility without draft-state copy when research exists before draft generation", async () => {
@@ -270,5 +272,74 @@ describe("AdvisorBuildDetail", () => {
     expect(screen.getByText("20%")).toBeTruthy();
     expect(screen.getByText("需要补充一手来源做交叉验证。")).toBeTruthy();
     expect(screen.getByText("本轮研究共整理 3 个来源，下面展示当前已读取的摘要。")).toBeTruthy();
+  });
+
+  it("renders slot summary and distillation summary sections", async () => {
+    const build: AdvisorBuildStatus = {
+      id: "ab_demo",
+      status: "needs_review",
+      name: "段永平顾问草稿",
+      slug: "duan-yong-ping-advisor",
+      current_step: "ready_for_review",
+      error: null,
+      artifact_preview: "# 段永平顾问草稿",
+      profile_preview: {
+        routerSummary: "从长期主义和企业经营判断切入。",
+      },
+      slot_summary: {
+        completedSlots: ["writings", "decisions"],
+        degradedSlots: ["external_views"],
+        items: [
+          {
+            key: "writings",
+            status: "ok",
+            sourceCount: 3,
+            highlights: ["长期主义", "能力圈"],
+          },
+          {
+            key: "external_views",
+            status: "degraded",
+            sourceCount: 1,
+            highlights: ["外部评价仍需补充交叉验证"],
+          },
+        ],
+      },
+      distillation_summary: {
+        coreMentalModels: ["长期主义", "能力圈"],
+        decisionHeuristics: ["先看长期回报"],
+        voiceProfile: ["克制", "直接"],
+        boundaryNotes: ["不替代医疗诊断"],
+      },
+      research_preview: {
+        mode: "public_figure",
+        qualityTier: "medium",
+        sourceCount: 4,
+        artifacts: ["slot-summary.json", "distillation-summary.json"],
+      },
+      sources: [],
+      validation: {
+        ok: true,
+        errors: [],
+        warnings: [],
+      },
+      events: [],
+    };
+    vi.mocked(getAdvisorBuild).mockResolvedValue(build);
+
+    render(<AdvisorBuildDetail buildId="ab_demo" />);
+
+    expect(await screen.findByText("调研摘要")).toBeTruthy();
+    expect(screen.getByText("已完成 2 个维度，另有 1 个维度降级或缺失。")).toBeTruthy();
+    expect(screen.getByText("公开表达 · writings")).toBeTruthy();
+    expect(screen.getByText("降级")).toBeTruthy();
+    expect(screen.getByText("3 个来源")).toBeTruthy();
+    expect(screen.getByText("长期主义；能力圈")).toBeTruthy();
+
+    expect(screen.getByText("提炼摘要")).toBeTruthy();
+    expect(screen.getByText("核心心智模型")).toBeTruthy();
+    expect(screen.getAllByText("长期主义").length).toBeGreaterThan(0);
+    expect(screen.getByText("先看长期回报")).toBeTruthy();
+    expect(screen.getByText("克制")).toBeTruthy();
+    expect(screen.getByText("不替代医疗诊断")).toBeTruthy();
   });
 });

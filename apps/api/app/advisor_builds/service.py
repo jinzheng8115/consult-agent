@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import uuid
+import unicodedata
 from pathlib import Path
 
 from app.agent_runtime.artifacts import ArtifactStore, utc_now
@@ -11,6 +12,11 @@ from app.agent_runtime.engine import RuntimeEngine
 from app.agent_runtime.schemas import RuntimeJob
 from app.llm.client import get_setting
 from app.personas.service import get_persona
+
+try:
+    from pypinyin import lazy_pinyin
+except ImportError:  # pragma: no cover - covered by fallback behavior tests
+    lazy_pinyin = None
 
 from .publisher import publish_advisor_artifacts
 from .schemas import (
@@ -74,6 +80,8 @@ def _create_advisor_build(
                 "use_case": payload.use_case,
                 "notes": payload.notes,
                 "reference_urls": [str(url) for url in payload.reference_urls],
+                "source_ids": payload.source_ids,
+                "source_texts": payload.source_texts,
                 "best_for": payload.best_for,
                 "not_best_for": payload.not_best_for,
                 "categories": payload.categories,
@@ -137,6 +145,8 @@ def get_advisor_build(build_id: str) -> AdvisorBuildStatus | None:
         if validation_payload
         else None
     )
+    slot_summary = _safe_read_artifact_json(build_id, "slot-summary.json")
+    distillation_summary = _safe_read_artifact_json(build_id, "distillation-summary.json")
     sources = [AdvisorBuildSource.model_validate(source) for source in sources_payload]
     research_preview = _read_research_preview(build_id)
     darwin_payload = _safe_read_artifact_json(build_id, "darwin-lite.json")
@@ -152,6 +162,10 @@ def get_advisor_build(build_id: str) -> AdvisorBuildStatus | None:
         name=job.name,
         slug=job.slug,
         current_step=job.current_step,
+        slot_summary=slot_summary if isinstance(slot_summary, dict) else None,
+        distillation_summary=(
+            distillation_summary if isinstance(distillation_summary, dict) else None
+        ),
         error=job.error,
         artifact_preview=skill_preview,
         profile_preview=profile if isinstance(profile, dict) else None,
@@ -179,6 +193,7 @@ def publish_advisor_build(build_id: str) -> AdvisorBuildPublishResponse:
     response = publish_advisor_artifacts(
         build_id=build_id,
         slug=job.slug,
+        build_name=job.name,
         status=job.status,
         skill_path=_STORE.artifact_path(build_id, "SKILL.md"),
         profile_path=_STORE.artifact_path(build_id, "profile.json"),
@@ -242,6 +257,8 @@ def _read_research_preview(build_id: str) -> AdvisorBuildResearchPreview | None:
     artifacts = [
         name
         for name in (
+            "source-manifest.json",
+            "slot-plan.json",
             "research-plan.json",
             "research-sources.json",
             "research-summary.md",
@@ -294,8 +311,10 @@ def _normalize_research_quality_tier(value: object) -> str:
 
 def _slugify(value: str) -> str:
     original = value.strip()
-    normalized = original.lower()
-    normalized = re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")
+    normalized = _ascii_slugify(original)
+    if len(normalized) < 3 and lazy_pinyin is not None:
+        pinyin_text = " ".join(lazy_pinyin(original))
+        normalized = _ascii_slugify(pinyin_text)
     normalized = normalized[:48].strip("-")
     if len(normalized) >= 3:
         return normalized
@@ -307,12 +326,16 @@ def _make_available_slug(name: str) -> str:
     base = _slugify(name)
     candidate = base
     suffix = 2
-    while get_persona(candidate) or (
-        CUSTOM_EXAMPLES_DIR / f"{candidate}-perspective"
-    ).exists():
+    while get_persona(candidate):
         candidate = f"{base}-{suffix}"
         suffix += 1
     return candidate
+
+
+def _ascii_slugify(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value).strip().lower()
+    normalized = re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")
+    return normalized
 
 
 def _clean_rebuild_list(value: object, *, limit: int) -> list[str]:

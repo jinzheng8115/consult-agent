@@ -1,4 +1,4 @@
-from app.advisor_builds.prompts import build_repair_messages
+from app.advisor_builds.prompts import build_repair_messages, build_skill_messages
 from app.advisor_builds.schemas import AdvisorBuildValidation
 from app.advisor_builds.validator import validate_skill
 
@@ -117,6 +117,23 @@ def test_validate_skill_keeps_markdown_and_profile_not_fit_warnings_together():
     assert validation.ok is True
     assert any("markdown 的“不适合处理”章节里混入了建议句" in item for item in validation.warnings)
     assert any("profile.json 的“不适合处理”里混入了建议句" in item for item in validation.warnings)
+
+
+def test_skill_prompt_includes_distillation_summary():
+    messages = build_skill_messages(
+        slug="duan-yong-ping",
+        request_payload={"name": "段永平", "focus": "投资判断"},
+        research_summary="摘要",
+        research_signals={},
+        research_score={},
+        research_sources=[],
+        profile={"routerSummary": "投资判断顾问"},
+        distillation_summary={"coreMentalModels": ["长期主义"]},
+        template="# template",
+        extraction="framework",
+    )
+
+    assert "coreMentalModels" in messages[1]["content"]
 
 
 def test_validate_skill_errors_on_explicit_copy_noise_tokens():

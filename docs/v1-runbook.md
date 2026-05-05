@@ -244,6 +244,9 @@ ADVISOR_DARWIN_LITE_MODEL=
 4. 方向顾问：
    在 `你想创建什么方向顾问？` 中直接描述问题、场景和目标，例如 `我总是在加密货币里追涨杀跌，想做一个顾问帮我纠偏`
 5. 可选填写第二个场景输入框，并按需展开 `补充资料和高级设置`
+   - 可以继续补 `参考链接`
+   - 可以把手工整理的一手摘要粘进 `补充资料文本`
+   - 也可以直接上传 `txt / md / pdf / doc / docx` 资料文件
 6. 点击 `开始判断并生成`
 7. 如果是人物顾问，页面会直接进入 `初稿确认`；如果是方向顾问，页面会先展示 `1 个主推荐 + 2 个备选方向`
 8. 选择方向后进入 `初稿确认`，继续补充字段，然后点击 `开始生成顾问`
@@ -255,6 +258,7 @@ ADVISOR_DARWIN_LITE_MODEL=
 
 ```bash
 POST /api/advisor-builds
+POST /api/advisor-sources/upload
 GET /api/advisor-builds/{job_id}
 GET /api/advisor-builds/{job_id}/events
 POST /api/advisor-builds/{job_id}/publish
@@ -270,12 +274,19 @@ POST /api/advisor-builds/{job_id}/publish
 
 ### 自动增强与研究产物
 
-- 创建任务当前按这条主链路执行：`advisor_classify -> research_plan -> research_extract -> research_synthesize -> profile_generate -> synthesize_skill -> validate`
+- 创建任务当前按这条 V2 主链路执行：
+  - `source_ingest -> advisor_classify -> research_plan -> parallel_research -> research_summarize -> distill -> profile_generate -> synthesize_skill -> validate`
 - `synthesize_skill` 之后会附加一层 Darwin Lite 静态评分与可选优化：
   - 按 `Frontmatter / 工作流 / 边界 / 检查点 / 具体性 / 资源 / 架构 / 人物还原` 八个维度打静态分
   - 分数低于 `ADVISOR_DARWIN_LITE_MIN_SCORE`，且当前不是 `stub` provider 时，会触发一次定向改写
   - 只有当优化后结构仍合法，且静态评分高于原稿，才会保留优化结果
   - 相关结果会落盘到 `darwin-lite.json`
+- source ingest / slot plan / distill 阶段会额外写入这些工件：
+  - `source-manifest.json`
+  - `slot-plan.json`
+  - `slot-results/*.json`
+  - `slot-summary.json`
+  - `distillation-summary.json`
 - research 阶段会写入这些主工件：
   - `research-plan.json`
   - `research-sources.json`
@@ -296,6 +307,8 @@ POST /api/advisor-builds/{job_id}/publish
 - 结果会去重合并；Tavily 返回的摘要/正文会优先复用，减少二次抓页
 - `/advisor-builds/<job_id>` 的 build detail 现在会展示：
   - 研究模式、研究质量、来源数量、草稿状态
+  - `调研摘要`：已完成/降级的 slot，以及每个 slot 的 highlights
+  - `提炼摘要`：`coreMentalModels`、`decisionHeuristics`、`voiceProfile`、`boundaryNotes`
   - 研究计划中的 `advisorType`、`publicWebEnabled`、`slots`
   - 质量评分中的 `coverageScore`、`sourceQualityScore`、`consistencyScore`、`specificityScore`、`hallucinationRisk`
   - research warnings，以及 `research_extract_degraded` / `synthesize_skill_fallback` / `darwin_optimize` 等日志信息
@@ -379,14 +392,15 @@ DELETE /api/personas/{slug}
 1. 启动前设置 `ADVISOR_CREATION_ENABLED=true` 和 `LLM_PROVIDER=stub`
 2. 打开 `http://localhost:3000/advisors/new`
 3. 先做一个公开人物 smoke：输入 `段永平` 后提交
-4. 等待 `/advisor-builds/<job_id>` 进入 `等待确认`，确认 build detail 展示研究质量、当前草稿状态、研究计划和质量评分
-5. 在同一个 build detail 中确认可看到研究来源摘要；若当前网络不可用，也应看到降级提醒而不是整单失败
-6. 再做一个主题顾问 smoke：例如 `Growth Framework Advisor` 或 `小红书增长顾问`
-7. 确认这次 build detail 的研究计划类型为主题顾问，且 `publicWebEnabled` 仍为启用状态
-8. 再做一个自定义顾问 smoke：例如 `我的内部策略顾问`，并在备注里写 `只基于团队方法论`
-9. 确认 build detail 显示为自定义信息草稿，研究计划中的 `publicWebEnabled` 为关闭，页面仍能生成可发布预览
-10. 任选一个校验通过的 build 点击发布，并确认 `/personas/<slug>` 可以打开
-11. 确认 `/advisors` 能发现该顾问，`/api/router` 能路由到该顾问，`/chat?persona=<slug>` 能进入并使用该顾问
+4. 建议同时补一段 `补充资料文本`，并上传 1 个小文件，确认 create flow 能同时接受 staged source 和手工文本
+5. 等待 `/advisor-builds/<job_id>` 进入 `等待确认`，确认 build detail 展示研究质量、当前草稿状态、研究计划、`调研摘要` 和 `提炼摘要`
+6. 在同一个 build detail 中确认可看到研究来源摘要；若当前网络不可用，也应看到降级提醒而不是整单失败
+7. 再做一个主题顾问 smoke：例如 `Growth Framework Advisor` 或 `小红书增长顾问`
+8. 确认这次 build detail 的研究计划类型为主题顾问，且 `publicWebEnabled` 仍为启用状态
+9. 再做一个自定义顾问 smoke：例如 `我的内部策略顾问`，并在备注里写 `只基于团队方法论`
+10. 确认 build detail 显示为自定义信息草稿，研究计划中的 `publicWebEnabled` 为关闭，页面仍能生成可发布预览
+11. 任选一个校验通过的 build 点击发布，并确认 `/personas/<slug>` 可以打开
+12. 确认 `/advisors` 能发现该顾问，`/api/router` 能路由到该顾问，`/chat?persona=<slug>` 能进入并使用该顾问
 
 ### 本地 smoke checks
 

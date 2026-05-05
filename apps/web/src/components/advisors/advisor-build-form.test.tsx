@@ -4,11 +4,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdvisorBuildForm } from "./advisor-build-form";
-import { createAdvisorBuild, requestAdvisorCreateIntake } from "../../lib/api";
+import {
+  createAdvisorBuild,
+  requestAdvisorCreateIntake,
+  uploadAdvisorSource,
+} from "../../lib/api";
 
 vi.mock("../../lib/api", () => ({
   createAdvisorBuild: vi.fn(),
   requestAdvisorCreateIntake: vi.fn(),
+  uploadAdvisorSource: vi.fn(),
 }));
 
 afterEach(() => {
@@ -118,6 +123,61 @@ describe("AdvisorBuildForm", () => {
         }),
       );
     });
+  });
+
+  it("uploads source files and passes source ids and texts into build creation", async () => {
+    const file = new File(["段永平访谈"], "duan.txt", { type: "text/plain" });
+    vi.mocked(requestAdvisorCreateIntake).mockResolvedValue({
+      mode: "direct_build",
+      normalizedQuery: "段永平",
+      prefill: {
+        name: "段永平",
+      },
+    });
+    vi.mocked(uploadAdvisorSource).mockResolvedValue({
+      items: [
+        {
+          sourceId: "src_demo_1",
+          kind: "uploaded_file",
+          title: "duan.txt",
+        },
+      ],
+    });
+    vi.mocked(createAdvisorBuild).mockResolvedValue({
+      id: "ab_sources",
+      status: "queued",
+      slug: "duan-yongping",
+    });
+
+    render(<AdvisorBuildForm onCreated={vi.fn()} />);
+
+    choosePersonaType();
+    fireEvent.click(screen.getByRole("button", { name: "展开补充资料和高级设置" }));
+    fireEvent.change(screen.getByLabelText(promptLabel.persona), {
+      target: { value: "段永平" },
+    });
+    fireEvent.change(screen.getByLabelText("补充资料文本"), {
+      target: { value: "这是一段手工整理摘要。\n\n这是另一段访谈摘录。" },
+    });
+    fireEvent.change(screen.getByLabelText("上传资料文件"), {
+      target: { files: [file] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "开始判断并生成" }));
+    await screen.findByRole("button", { name: "开始生成顾问" });
+    fireEvent.click(screen.getByRole("button", { name: "开始生成顾问" }));
+
+    await waitFor(() => {
+      expect(uploadAdvisorSource).toHaveBeenCalledWith(file);
+    });
+    expect(createAdvisorBuild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "段永平",
+        source_ids: ["src_demo_1"],
+        source_texts: ["这是一段手工整理摘要。", "这是另一段访谈摘录。"],
+      }),
+    );
+    expect(screen.getByText("已选择 1 个文件：duan.txt")).toBeTruthy();
   });
 
   it("sends direction intake for a vague need input", async () => {
@@ -402,6 +462,8 @@ describe("AdvisorBuildForm", () => {
       true,
     );
     expect(screen.getByLabelText("聚焦方向")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("补充资料文本")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("上传资料文件")).toHaveProperty("disabled", true);
     expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("disabled", true);
     expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("disabled", true);
     expect(screen.getByLabelText("分类或标签")).toHaveProperty("disabled", true);
@@ -423,6 +485,8 @@ describe("AdvisorBuildForm", () => {
       false,
     );
     expect(screen.getByLabelText("聚焦方向")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("补充资料文本")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("上传资料文件")).toHaveProperty("disabled", false);
     expect(screen.getByLabelText("适合咨询的问题")).toHaveProperty("disabled", false);
     expect(screen.getByLabelText("不适合处理的问题")).toHaveProperty("disabled", false);
     expect(screen.getByLabelText("分类或标签")).toHaveProperty("disabled", false);

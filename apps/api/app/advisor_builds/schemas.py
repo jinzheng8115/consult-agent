@@ -14,6 +14,8 @@ class AdvisorBuildCreateRequest(BaseModel):
     use_case: str | None = Field(default=None, max_length=240)
     notes: str | None = Field(default=None, max_length=2000)
     reference_urls: list[HttpUrl] = Field(default_factory=list, max_length=5)
+    source_ids: list[str] = Field(default_factory=list, max_length=12)
+    source_texts: list[str] = Field(default_factory=list, max_length=8)
     best_for: list[str] = Field(default_factory=list, max_length=8)
     not_best_for: list[str] = Field(default_factory=list, max_length=8)
     categories: list[str] = Field(default_factory=list, max_length=5)
@@ -22,6 +24,29 @@ class AdvisorBuildCreateRequest(BaseModel):
     @classmethod
     def strip_text(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("source_ids")
+    @classmethod
+    def clean_source_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            candidate = str(item).strip()[:80]
+            if not candidate or candidate in seen:
+                continue
+            cleaned.append(candidate)
+            seen.add(candidate)
+        return cleaned
+
+    @field_validator("source_texts")
+    @classmethod
+    def clean_source_texts(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = str(item).strip()[:20000]
+            if candidate:
+                cleaned.append(candidate)
+        return cleaned
 
     @field_validator("best_for", "not_best_for", "categories")
     @classmethod
@@ -102,6 +127,8 @@ class AdvisorBuildStatus(BaseModel):
     name: str
     slug: str
     current_step: str
+    slot_summary: dict[str, object] | None = None
+    distillation_summary: dict[str, object] | None = None
     error: str | None = None
     artifact_preview: str | None = None
     profile_preview: dict[str, object] | None = None

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  archivePersona,
+  deletePersona,
   FALLBACK_PERSONAS,
   buildChatPayload,
   createAdvisorBuild,
@@ -14,6 +14,7 @@ import {
   requestAdvisorCreateIntake,
   requestFollowUpSuggestions,
   requestAdvisorRouting,
+  uploadAdvisorSource,
   updatePersona,
 } from "./api";
 
@@ -290,6 +291,35 @@ describe("buildChatPayload", () => {
           useCase: "帮我复盘投资决策",
           notes: "强调赔率和风险暴露",
         }),
+      }),
+    );
+  });
+
+  it("uploads staged advisor source files", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        items: [
+          {
+            sourceId: "src_demo_1",
+            kind: "uploaded_file",
+            title: "duan.txt",
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      uploadAdvisorSource(new File(["段永平访谈"], "duan.txt", { type: "text/plain" })),
+    ).resolves.toMatchObject({
+      items: [expect.objectContaining({ sourceId: "src_demo_1" })],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${getApiBaseUrl()}/api/advisor-sources/upload`,
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FormData),
       }),
     );
   });
@@ -587,7 +617,95 @@ describe("buildChatPayload", () => {
     });
   });
 
-  it("updates, rebuilds, and archives personas", async () => {
+  it("parses slot_summary and distillation_summary from build status", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        id: "ab_demo",
+        status: "needs_review",
+        name: "段永平",
+        slug: "duan-yong-ping",
+        current_step: "ready_for_review",
+        error: null,
+        artifact_preview: "# 段永平",
+        profile_preview: null,
+        slot_summary: {
+          completedSlots: [" writings "],
+          degradedSlots: [" timeline "],
+          items: [
+            {
+              key: " writings ",
+              status: " ok ",
+              sourceCount: "3",
+              highlights: [" 长期主义 ", "", "能力圈"],
+            },
+          ],
+        },
+        distillation_summary: {
+          coreMentalModels: [" 长期主义 "],
+          decisionHeuristics: [" 先看长期回报 "],
+          voiceProfile: [" 克制 "],
+          boundaryNotes: [" 不替代医疗诊断 "],
+        },
+        research_preview: null,
+        darwin_preview: null,
+        sources: [],
+        validation: null,
+        events: [],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAdvisorBuild("ab_demo")).resolves.toMatchObject({
+      slot_summary: {
+        completedSlots: ["writings"],
+        degradedSlots: ["timeline"],
+        items: [
+          {
+            key: "writings",
+            status: "ok",
+            sourceCount: 3,
+            highlights: ["长期主义", "能力圈"],
+          },
+        ],
+      },
+      distillation_summary: {
+        coreMentalModels: ["长期主义"],
+        decisionHeuristics: ["先看长期回报"],
+        voiceProfile: ["克制"],
+        boundaryNotes: ["不替代医疗诊断"],
+      },
+    });
+  });
+
+  it("keeps backward compatibility when slot_summary and distillation_summary are absent", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        id: "ab_plain",
+        status: "running",
+        name: "普通顾问",
+        slug: "plain-advisor",
+        current_step: "source_collect",
+        error: null,
+        artifact_preview: null,
+        profile_preview: null,
+        research_preview: null,
+        darwin_preview: null,
+        sources: [],
+        validation: null,
+        events: [],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getAdvisorBuild("ab_plain")).resolves.toMatchObject({
+      slot_summary: null,
+      distillation_summary: null,
+    });
+  });
+
+  it("updates, rebuilds, and deletes personas", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -620,7 +738,7 @@ describe("buildChatPayload", () => {
           skill_name: "ai-product-growth-perspective",
           source_path: "examples/custom/ai-product-growth-perspective/SKILL.md",
           profile: {
-            lifecycleState: "archived",
+            lifecycleState: "active",
           },
         }),
       });
@@ -638,9 +756,9 @@ describe("buildChatPayload", () => {
       id: "ab_rebuild",
       status: "queued",
     });
-    await expect(archivePersona("ai-product-growth")).resolves.toMatchObject({
+    await expect(deletePersona("ai-product-growth")).resolves.toMatchObject({
       profile: {
-        lifecycleState: "archived",
+        lifecycleState: "active",
       },
     });
 
